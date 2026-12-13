@@ -107,7 +107,7 @@ Pełne opisy są w `DAEMONS` w `src/roguelike.ts`.
 | Wildcard v1/v2 | 4/4 | komórka `**` pasuje do wszystkiego; v1 losowa poza trasą, v2 wybierasz (nie na ×2); jednorazowa, Loopback ani Rewind jej nie powtórzą |
 | Data node v1/v2/v3 | 3/3/5 | komórka +15 / +40 data; v3 dwie komórki po +60 |
 | Split v1/v2 | 4/3 | przed 1. ruchem tniesz target; v1 w losowym miejscu, v2 tam, gdzie chcesz |
-| Side door | 3 | pierwszy wybór z dowolnej krawędzi |
+| Side door | 3 | pierwszy wybór z dowolnej krawędzi; na matrycy o innym kształcie (L, krzyż, 8×4) liczy się jej prawdziwy obrys |
 | Bridge v1/v2 | 3/4 (v2: 2U) | raz na matrycę skok poza linię; v1 na 8 pól wokół ostatniego wyboru, v2 na dowolną wolną komórkę (pod Encryption widzi tylko 8 pól wokół). Najechanie na gotowy Bridge w racku podświetla zasięg |
 | Loopback v1/v2 | 3/3 | ponowny wybór zużytej komórki; v1 w linii, v2 dowolnej |
 | Thumb drive v1/v2/v3 | 2/3/4 | +3 / +10 / +25 data za każdy wgrany target |

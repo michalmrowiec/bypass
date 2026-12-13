@@ -38,10 +38,54 @@ describe('cell rules', () => {
 
   it('side door on a long 8×4 board opens its real right edge and goes on along that row', () => {
     const g = Array.from({ length: 8 }, (_, r) => Array.from({ length: 8 }, (_, c) => (c < 4 ? 'C' + r + c : BLOCK)));
-    const b = board({ items: ['sidedoor'] }, { puzzle: { grid: g, targets: [['C03']], l: 4, shape: true } });
+    const b = board({ items: ['sidedoor'] }, { puzzle: { grid: g, targets: [['C03']], l: 4, shape: true, mask: Array(8).fill('....####') } });
     expect([canPick(b, 3, 3), canPick(b, 3, 2), canPick(b, 7, 2)]).toEqual([true, false, true]);
     applyPick(b, 3, 3);
     expect([b.run.axis, b.run.idx]).toEqual(['row', 3]);
+  });
+
+  describe('side door on an L-shaped board', () => {
+    const mask = ['......', '......', '......', '...###', '...###', '...###'];
+    const ell = (over: Partial<Board['puzzle']> = {}) => {
+      const g = mask.map((row, r) => [...row].map((m, c) => (m === '#' ? BLOCK : 'C' + r + c)));
+      return board({ items: ['sidedoor'], daemons: ['corner'] }, { puzzle: { grid: g, targets: [['C03']], l: 4, shape: true, mask, ...over } });
+    };
+    const open = (b: Board) => mask.map((row, r) => [...row].map((_, c) => (canPick(b, r, c) ? 'x' : '.')).join(''));
+
+    it('opens the whole outline, not the inner bend', () => {
+      expect(open(ell())).toEqual(['xxxxxx', 'x....x', 'x..xxx', 'x.x...', 'x.x...', 'xxx...']);
+    });
+
+    it('an ICE ## cell makes no new edge', () => {
+      const b = ell();
+      b.puzzle.grid[1][2] = BLOCK;
+      expect([canPick(b, 1, 1), canPick(b, 1, 3), canPick(b, 2, 2)]).toEqual([false, false, false]);
+    });
+
+    it('its corners free the row and the column, an inner right edge goes on along its row', () => {
+      for (const [r, c] of [[2, 5], [5, 2]]) {
+        const b = ell();
+        applyPick(b, r, c);
+        expect(b.run.free).toEqual([r, c]);
+      }
+      const b = ell();
+      applyPick(b, 3, 2);
+      expect([b.run.free, b.run.axis, b.run.idx]).toEqual([undefined, 'row', 3]);
+    });
+
+    it('a port on an edge leads on from its partner', () => {
+      const corner = ell({ ports: [[[1, 2], [2, 5]]] }), side = ell({ ports: [[[1, 5], [4, 1]]] });
+      applyPick(corner, 2, 5);
+      expect(corner.run.free).toEqual([1, 2]);
+      applyPick(side, 1, 5);
+      expect([side.run.axis, side.run.idx]).toEqual(['row', 4]);
+    });
+
+    it('marks the five outer corners for the Corner daemon', () => {
+      const b = ell(), marked: string[] = [];
+      mask.forEach((row, r) => [...row].forEach((_, c) => { if (cellView(b, r, c).cls.includes('corner')) marked.push(r + ',' + c); }));
+      expect(marked).toEqual(['0,0', '0,5', '2,5', '5,0', '5,2']);
+    });
   });
 
   it('mux opens the row and column of the last pick', () => {

@@ -1,4 +1,4 @@
-import { contains, fits, newRun, partner, pick, stageSeed, WILD, type Run } from './game';
+import { contains, fits, halfOf, newRun, partner, pick, stageSeed, WILD, type Run } from './game';
 import { beltSrc, BLOCK, CODES, generate, hashStr, rng, colsOf, rowsOf, SIZES, type Puzzle, type Size } from './generator';
 import { canComplete } from './solver';
 import type { SudoRun } from './sudo';
@@ -469,6 +469,7 @@ export interface MatrixCtx {
   buf: string[]; path: [number, number][]; targets: string[][]; l: number; n: number; worth?: number[]; nodes?: Cell[]; jumps?: number[];
   par?: number; // length of the planted route (Surgical bonus)
   ports?: Puzzle['ports']; // port board pairs, for move lengths
+  mask?: Puzzle['mask']; // board shape, for its corners
   stay?: number[]; // port picks that did not jump
   trap?: Cell; // Honeypot cell
   cash?: Cell[]; // Exploit cells, +$1 each when picked
@@ -501,8 +502,19 @@ interface Facts {
 }
 
 type Cell = [number, number];
-// w: matrix width on a port board, where each matrix has its own corners.
-export const isCorner = (p: Cell | undefined, n: number, w = n) => !!p && (p[0] === 0 || p[0] === n - 1) && (p[1] % w === 0 || p[1] % w === w - 1);
+// Outer edges of the board's real shape: side = no cell to the left or right, end = none above or below.
+// ICE ## is still a cell; on a port board each n×n matrix has its own edges.
+export const edgesOf = ([r, c]: Cell, n: number, mask?: string[]) => {
+  const off = (y: number, x: number) => mask?.[y]?.[x] === '#', there = !off(r, c);
+  return {
+    side: there && (c % n === 0 || c % n === n - 1 || off(r, c - 1) || off(r, c + 1)),
+    end: there && (r === 0 || r === n - 1 || off(r - 1, c) || off(r + 1, c)),
+  };
+};
+export const isCorner = (p: Cell | undefined, n: number, mask?: string[]) => {
+  const e = p && edgesOf(p, n, mask);
+  return !!e && e.side && e.end;
+};
 // Picks alternate row/column, so consecutive cells share a lane; the move length is the distance along it.
 const moveLen = (a: Cell, b: Cell) => (a[0] === b[0] ? Math.abs(a[1] - b[1]) : Math.abs(a[0] - b[0]));
 // Move lengths along the path; a move after a port runs along its partner's line, so it is measured from the partner.
@@ -527,7 +539,7 @@ const windowOf = (buf: string[], t: string[]) => {
   return t.map((_, j) => i + j);
 };
 
-function facts({ buf, path, targets, l, n, jumps, ports, stay }: MatrixCtx): Facts {
+function facts({ buf, path, targets, l, n, jumps, ports, stay, mask }: MatrixCtx): Facts {
   const done = targets.filter((t) => contains(buf, t));
   const moves = moveLens(path, jumps, ports, stay);
   const keys = path.map((p) => p[0] + ',' + p[1]);
@@ -540,7 +552,7 @@ function facts({ buf, path, targets, l, n, jumps, ports, stay }: MatrixCtx): Fac
     done, all: done.length === targets.length, shared: cover.filter((k) => k >= 2).length,
     lone: wins.filter((w) => w.every((i) => cover[i] === 1)).length,
     empty: l - buf.length, slots: l, light: buf.length <= Math.ceil(l / 2),
-    moves, edgeJumps: moves.filter((d) => d === n - 1).length, corner: isCorner(path[0], n) || isCorner(path[path.length - 1], n),
+    moves, edgeJumps: moves.filter((d) => d === n - 1).length, corner: isCorner(path[0], n, mask) || isCorner(path[path.length - 1], n, mask),
     start: path[0]?.[1],
     loop: path.length > 1 && (path[0][0] === path[path.length - 1][0] || path[0][1] === path[path.length - 1][1]),
     travelled: moves.reduce((a, d) => a + d, 0),
@@ -872,7 +884,7 @@ export const BOUNTY_REROLLS = 3;
 export const BOUNTY_STACKS = 2;
 export const BOUNTIES = {
   surgical: { name: 'Surgical', text: (c?: MatrixCtx) => (c?.par ? 'every target in ' + c.par + ' picks or fewer' : 'every target in no more picks than the planted route'), met: (f: Facts, c: MatrixCtx) => f.all && f.picks <= (c.par ?? 0) },
-  corners: { name: 'Corners', text: () => 'start and end in a corner', met: (f: Facts, c: MatrixCtx) => !!f.done.length && isCorner(c.path[0], c.n) && isCorner(c.path[c.path.length - 1], c.n) },
+  corners: { name: 'Corners', text: () => 'start and end in a corner', met: (f: Facts, c: MatrixCtx) => !!f.done.length && isCorner(c.path[0], c.n, c.mask) && isCorner(c.path[c.path.length - 1], c.n, c.mask) },
   clean: { name: 'Clean', text: () => 'upload with 3+ empty buffer slots', met: (f: Facts) => !!f.done.length && f.empty >= 3 },
   fullhouse: { name: 'Full house', text: () => 'every target with a full buffer', met: (f: Facts) => f.all && f.empty === 0 },
   barehands: { name: 'Bare hands', text: () => 'upload without using an item tool', met: (f: Facts, c: MatrixCtx) => !!f.done.length && !c.tools },
@@ -1059,13 +1071,13 @@ export interface Preview { id?: DaemonId; name: string; now?: string; add: strin
 
 // What the owned path daemons would make of picking `cell` next. Shown for the cell under the cursor only,
 // so the player still plans the route. jumps: path indices reached off the lane, which are no moves.
-export function movePreview(path: Cell[], cell: Cell, n: number, daemons: DaemonId[], jumps: number[] = [], ports?: Puzzle['ports'], stay: number[] = []): Preview[] {
+export function movePreview(path: Cell[], cell: Cell, n: number, daemons: DaemonId[], jumps: number[] = [], ports?: Puzzle['ports'], stay: number[] = [], mask?: string[]): Preview[] {
   const out: Preview[] = [];
   const from = (c: Cell, i: number) => (!stay.includes(i) && partner({ ports }, ...c)) || c;
   const prev = path[path.length - 1], before = path[path.length - 2];
   const moves = moveLens(path, jumps, ports, stay);
   const num = (x: number) => (x ? String(x) : undefined);
-  if (daemons.includes('corner') && isCorner(cell, n) && !isCorner(path[0], n)) {
+  if (daemons.includes('corner') && isCorner(cell, n, mask) && !isCorner(path[0], n, mask)) {
     out.push({ id: 'corner', name: path.length ? 'corner' : 'corner start', add: '×1.5', kind: 'boost', ...(path.length ? { note: 'if the path ends here' } : {}) });
   }
   if (prev && daemons.includes('longjump') && moveLen(from(prev, path.length - 1), cell) === n - 1) {
@@ -1394,10 +1406,11 @@ export function fitPaint(s: RunState, { grid, mask }: Pick<Puzzle, 'grid' | 'mas
 }
 
 // Side door, after a first pick on an edge: the left or right edge goes on along its row, a corner frees the next axis.
-export function sideDoor(run: Run, r: number, c: number, n: number, w = n): void {
-  const side = c === 0 || c === w - 1, end = r === 0 || r === n - 1;
-  if (side && end) run.free = [r, c];
-  else if (side) { run.axis = 'row'; run.idx = r; }
+// A port leads on from its partner, as on any other pick.
+export function sideDoor(run: Run, r: number, c: number, p: Puzzle): void {
+  const { side, end } = edgesOf([r, c], p.grid.length, p.mask), [tr, tc] = partner(p, r, c) ?? [r, c];
+  if (side && end) run.free = [tr, tc];
+  else if (side) { run.axis = 'row'; run.idx = tr; run.half = p.half ? halfOf(p, tc) : undefined; }
 }
 
 // A Blackout start is fair if, after that first pick, some target can still be uploaded.

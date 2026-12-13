@@ -242,6 +242,7 @@ describe('daemons', () => {
   it('previews only the owned path daemons for one move', () => {
     const path = ctx.path.slice(0, 2); // (0,0) -> (4,0): a length-4 move
     expect(movePreview([], [0, 4], 5, ['corner'])).toEqual([{ id: 'corner', name: 'corner start', add: '×1.5', kind: 'boost' }]);
+    expect(movePreview([], [0, 2], 5, ['corner'], [], undefined, [], Array(5).fill('...##')).map((p) => p.id)).toEqual(['corner']);
     // corner start already counts; one long jump is banked, this one adds another
     expect(movePreview(path, [4, 4], 5, ['corner', 'longjump', 'zigzag'])).toEqual([{ id: 'longjump', name: 'long jump', now: '15', add: '+15', kind: 'data' }]);
     expect(movePreview(path, [4, 4], 5, ['longjump'], [1])).toEqual([{ id: 'longjump', name: 'long jump', now: undefined, add: '+15', kind: 'data' }]); // a jump is no move
@@ -505,11 +506,11 @@ describe('movement items', () => {
     const p = { grid, targets: [], l: 3 };
     const side = newRun();
     pick(side, p, 1, 0);
-    sideDoor(side, 1, 0, 3);
+    sideDoor(side, 1, 0, p);
     expect([side.axis, side.idx]).toEqual(['row', 1]);
     const corner = newRun();
     pick(corner, p, 2, 2);
-    sideDoor(corner, 2, 2, 3);
+    sideDoor(corner, 2, 2, p);
     expect([isLegal(corner, 2, 0), isLegal(corner, 0, 2), isLegal(corner, 1, 1)]).toEqual([true, true, false]);
     pick(corner, p, 0, 2);
     expect([corner.axis, corner.idx, corner.free]).toEqual(['row', 0, undefined]);
@@ -853,6 +854,9 @@ describe('playtest daemons, bounties and Glob', () => {
     expect(bountyMet('surgical', { ...ctx, par: 4 })).toBe(true);
     expect(bountyMet('surgical', { ...ctx, par: 3 })).toBe(false);
     expect(bountyMet('corners', { ...ctx, path: [[0, 0], [0, 4]] })).toBe(true);
+    // a shaped board has its own corners
+    expect(bountyMet('corners', { ...ctx, path: [[0, 0], [0, 2]] })).toBe(false);
+    expect(bountyMet('corners', { ...ctx, path: [[0, 0], [0, 2]], mask: Array(5).fill('...##') })).toBe(true);
     expect(bountyMet('barehands', { ...ctx, tools: true })).toBe(false);
     const s = run();
     s.section = 1;
