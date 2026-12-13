@@ -27,6 +27,8 @@
 | złoty | **tylko kasa** (legendary to perłowy holo); gracz kojarzy go z $ |
 | limonka | rodzina cron (np. Rotate) |
 | niebieski (`--data`) | wartości data |
+| koral | rodzina Botnet |
+| biel | rodzina Root |
 
 Nowy efekt na matrycy dostaje **nowy, wolny kolor** albo wyraźny tag.
 
@@ -45,10 +47,10 @@ Nowy efekt na matrycy dostaje **nowy, wolny kolor** albo wyraźny tag.
 
 ## 4. Bank pomysłów (niezdecydowane, na później)
 
-**Nowe kształty plansz** (⭐ chcemy szybko, plan w `.notes/00_START_HERE.md`):
-- **Porty** ⭐: dwie macierze obok siebie, komórka-port `⇄` przenosi następny wybór do drugiej. Każda połowa może mieć inne kody i inne ICE.
+**Nowe kształty plansz** (porty, L, krzyż, 8×4 i Dual są już w grze, patrz GAME_STATE):
+- **Porty, dalszy ciąg**: każda połowa z innymi kodami i innym ICE; ICE, które chowa numer pary.
 - **Macierze sprzężone** ⭐: wybory na zmianę w A i B; linia wybrana w A wyznacza linię w B i odwrotnie. Wygląda groźnie, a jest prosta dla kogoś, kto zna zasady. Kandydat na bossa.
-- **Kształty**: L, krzyż, pierścień, plansza z dziurami; linia to odcinek wiersza lub kolumny.
+- **Kształty**: zostały pierścień i plansza z dziurami.
 - **Hex**: 3 osie zamiast 2, ruch rotuje po osiach. Ta sama mechanika, inne myślenie.
 - **Łańcuch macierzy w pokoju**: bufor przechodzi dalej, target można zacząć w jednej i skończyć w drugiej. Na później.
 - 3D: patrz „Firmy” niżej; ryzyko czytelności na telefonie.
@@ -79,13 +81,15 @@ Nowy efekt na matrycy dostaje **nowy, wolny kolor** albo wyraźny tag.
 - ulepszone kody: złoty, szklany, gorący;
 - rodzina Signature (Sniffer, Resonance, Monoculture).
 
-**Itemy i daemony pod konkretny kod**, np. „Exploit C9”: komórki C9 podświetlone, każdy C9 daje +5 data.
+**Daemon pod konkretny kod** (gracz na tak 2026-11-19, do rozpisania): na starcie runu losuje się kod, np. C9; jego komórki świecą cały run, a każdy wgrany daje +data. Potrzebna nazwa: „Exploit” zajął item z komórką `$`.
 
 **Inne daemony:**
 - Kernel (+boost za daemony z tej samej rodziny);
-- Overclock jako daemon (podwaja sąsiada, −1 bufor). Uwaga: nazwa koliduje z itemem Overclock z backlogu.
+- **Crontab** (Cron): co 3. matryca ×3; kandydat na mnożnik dla Night shift.
 
 **Inne ICE:**
+- zapisane na później dla Loopline albo Polaris (gracz chce wszystkie): **Flicker** (kod przełącza się między dwiema wartościami), **Decay** (komórki z odliczaniem gasną), **Lock & key** (komórka-zamek otwiera się po kluczu albo po pierwszym targecie), **Mirror** (na portach: pick blokuje lustrzaną komórkę), **Cold storage** (jeden target liczy się tylko, gdy wgrasz go ostatni);
+- **poziomy ICE**: wyższy poziom wzmacnia znane ICE, np. Conveyor lvl 2 to dwie taśmy;
 - Key rotation (target zmienia kod po N ruchach);
 - IDS (ruchy poza ścieżką podnoszą alarm);
 - Scramble (trudno zagwarantować rozwiązywalność).
@@ -99,26 +103,39 @@ Nowy efekt na matrycy dostaje **nowy, wolny kolor** albo wyraźny tag.
 - terminalowa oprawa sklepu (`market --list`, `install ... ok`).
 
 **Run:**
-- seedowany „daily run” albo wyzwanie dla znajomego;
+- wyzwanie dla znajomego (ten sam seed);
 - długość runu ok. 15–25 min.
 
-**Rodzina Root (uniwersalna), pomysł gracza 2026-11-23, w projekcie (bez kodu):**
-- normalna rodzina (common/rare/legendary): stałe premie z łatwymi warunkami, pasuje do każdego buildu; nie jest „rodziną od mieszania”;
-- kolor: **biel `#f2f5f8`**. Grafit i srebro odrzucone: obok nasyconych rodzin wyglądały na nieaktywne. Pasek w 4 kolorach rodzin odrzucony (dezorientuje). Rare odróżnia podwójna ramka, legendary holo 3px;
-- lodowy błękit (`#cfe6ff`, podkręcony) zostaje na przyszłą rodzinę;
-- kandydaci (wszystkie podobają się graczowi, liczby do sima):
-  - **Baseline** (common): +0,4 boosta na każdej macierzy, bez warunku (sim 23.11: +0,6 za mocne na K/M);
-  - **Payroll** (common): +$1 po macierzy z co najmniej **2** wgranymi targetami;
-  - **Patch** (common): +10 data za każdy wgrany target (sim 23.11: +15 za mocne na K/M);
-  - **Polyglot** (rare): ×1,3 + 0,3 za każdą inną rodzinę w racku (max ×2,2);
-  - **Superuser** (legendary): ×1,7 zawsze (×1,8 dorównywało warunkowemu Full stackowi w Loopline);
-  - **Failsafe** (rare): ×1,25, a ×1,6 gdy wgrasz wszystkie targety;
-- Signal flaw nie dotyczy Root (ma na stałe Runnera). Więcej daemonów nie dodajemy (3 common, 2 rare, 1 legendary);
-- **Paczki daemonów zamiast 3 kart** (pomysł gracza 2026-11-23, odłożony do playtestów z Root): w ofercie 2 paczki po ok. 3 daemony, każda oznaczona rodziną (np. Ghost, Splicer/Cron albo „mix”); gdy rodzina jest prawie wyczerpana, gra daje paczkę innej rodziny albo mix. Wariant: jedna paczka z pewną legendą za dopłatą. Uwaga: gracz widzi ok. 6 daemonów zamiast 3 (silniejszy wybór, balans do sima), a paczki kojarzą się z Balatro.
-  - 2026-11-24 (po dodaniu Root i Botnet: 37 daemonów, 6 rodzin): na razie oferta ma 4 karty zamiast 3. Paczki zostają kierunkiem docelowym, bo paczka z jednej rodziny nie rozmywa się wraz z pulą. Warianty paczek wg gracza: jedna rodzina, dwie rodziny (synergie między rodzinami), totalny mix, czasem paczka z gwarantowanym rare. Gracz odrzucił ukrytą „skłonność do rodzin” w losowaniu, bo synergie często idą między rodzinami.
-  - 2026-11-25 **wdrożone** (`offerPacks` w roguelike.ts, `pack3d.ts`): oferta to 2 zamknięte paczki po 3 daemony do wyboru (czasem, 10%, „mega” paczka z 4), otwiera się jedna. Rodzaj paczki: mix wszystkich (50%), dwie rodziny (35%), jedna rodzina (15%); obie paczki zawsze wyglądają inaczej i nie dzielą daemonów. Paczka bywa oznaczona RARE+ (15%) albo LEGENDARY+ (4%): oznaczenie gwarantuje co najmniej jedną kartę tej rzadkości, reszta losuje się normalnie; karty idą od common do legendary. Wejście z jedną rodziną: jedna paczka tej rodziny. Nagroda „legenda” z bonusu: jedna paczka „LEGENDARY ×2” z dwiema legendami do wyboru (mocniejsza niż dawne „oferta zaczyna się od legendy”, do sprawdzenia simem).
-  - wygląd (makiety w `.notes/daemon-packs/`): szklane etui 3D w kolorach rodzin (dwie rodziny: lewa/prawa połowa), z gwarancją od razu inne (emblemat, srebrne/holo okucia, światło w szczelinie). Pieczęć pryska, klapa się otwiera, karty wylatują i lądują rewersem do góry, odwracają się po kolei; rare/legendary najpierw spokojnie się ładują. W połowie obrotu karta 3D zamienia się w zwykłą kartę daemona (revealR/revealL, hover). Styl classic i brak WebGL: płaskie paczki i zwykła lista kart.
-- otwarte: czy Root nie rozmyje puli za mocno (najpierw boty sima mają używać nowych daemonów, potem sim z Root i bez); od początku czy do odblokowania (skłania się: od początku); ikony.
+**Wejścia:**
+- limit racka jako ograniczenie (np. najwyżej 5–6 slotów zamiast 9), pomysł gracza 2026-11-22;
+- nazwy na zapas: Legacy VPN (większy limit nadwyżki $, ale Encryption w każdym pokoju), Scanner relay, Stolen badge, Insider, Infusion pump, SIM swap, Trunk overload.
+
+**Łamanie zasad („dzikie synergie”, rozmowa 2026-11-25/26, nic nie wybrane):**
+- Loopback może wziąć `**` jeszcze raz (dawniej za łatwe, przy dzisiejszej puli gracz widzi w tym build);
+- Glob v2: `**` w targecie nie zużywa łączenia z Linkera, więc jeden pick domyka kilka targetów;
+- **Leech** (common): +data za każdą komórkę `##` na planszy;
+- **Cannibal** (rare): przejmuje na stałe część wartości sprzedanego albo wymienionego daemona;
+- tajne payloady (np. twin, mono, palindrome): układy normalnie nieosiągalne, dostępne tylko przez itemy i daemony.
+
+### Nowe pomysły (audyt 2026-12-13, propozycje bez decyzji gracza)
+Liczby są na oko, do sima.
+
+**Daemony:**
+- **Scheduler** (legendary, Cron): ×(1 + 0,05 za każdy stack na wszystkich daemonach z serią). Cron ma dużo płaskich danych i mało mnożników, przez co odpada w 3. iteracji; ten zamienia długie serie w mnożnik. Alternatywa dla Crontab (co 3. matryca ×3).
+- **Garbage collector** (rare, Splicer): +8 data za każdy kod w buforze, który nie należy do żadnego wgranego targetu. Odwrotność No trace: zbędne picki i ruchy-łączniki stają się paliwem. Łączy się z Repeaterem, Bufferem i Crawlerem.
+- **Checksum** (common, Splicer): +20 data, gdy bufor zaczyna się i kończy tym samym kodem. Proste, widać przed ruchem, zachęca do innej trasy.
+
+**Itemy (pasywne, widoczne na rachunku):**
+- **Reverse proxy** (1U): +10 data za wgrany target za każde aktywne ICE w matrycy. Trudny pokój staje się okazją; naturalny partner wejścia Paper trail. Zalążek odłożonej rodziny „korzysta z ICE”.
+- **Blank panel** (1U): +4 data za wgrany target za każdy pusty slot racka. Build „mało sprzętu”, który konkuruje z kupowaniem wszystkiego.
+
+**ICE:**
+- **Rate limit**: dwa picki z rzędu nie mogą mieć tego samego kodu. Jedno zdanie, zero nowych znaczków. Generator musi sadzić trasę bez powtórek obok siebie; do ustalenia, co z Repeaterem i Loopbackiem.
+- **Radar** (pod Polaris): podświetlony wiersz schodzi o 1 po każdym picku; pick w podświetlonym wierszu odejmuje część danych. Wszystko widać z góry, więc to planowanie w czasie, a nie refleks.
+
+**Poza macierzą:**
+- **Daily run**: jeden run dziennie z tym samym seedem dla wszystkich i wynikiem do skopiowania. Od 2026-12-13 plansze powstają tak samo w każdej przeglądarce, więc porównanie jest uczciwe.
+- **CVE log**: katalog odkrytych kombinacji („CVE-007: jeden pick domknął 2 targety”). Nagradza odkrywanie synergii, nie daje mocy (zasada 9).
 
 ## 5. Trudność i balans
 
@@ -141,6 +158,11 @@ Nowy efekt na matrycy dostaje **nowy, wolny kolor** albo wyraźny tag.
 **Dźwignie na dominującą strategię** (krótkie targety + pusty bufor + szybki disconnect): wartość targetu rosnąca szybciej niż długość, koszt disconnectu, boosty ghosta jako płaskie +data zamiast mnożników, ICE i pokoje kontrujące jeden styl. Zrobione 2026-11-09: komórka `**` jest jednorazowa (koniec stosu `** **` z Rewind i Loopback), Cache zeruje się przy wgraniu wszystkich targetów.
 
 ## 6. Odrzucone
+- **Daemony tworzące Dual cells albo porty** (robocze nazwy Fork i Tunnel, 2026-11-19; dzisiejszy Fork z Botnetu to inny daemon): mechaniki plansz są cechą pokoi. **Phantom**: dublował Overflow.
+- **Case files** (wejście z celem bonusowym w każdym pokoju): za mocne.
+- **Ukryta skłonność oferty do posiadanych rodzin** (2026-11-24): synergie często idą między rodzinami.
+- **Podpowiedzi po bezczynności** i item z prognozą wyniku (2026-11-11).
+- **Wgrywanie niepełnych targetów** (2026-11-26): za dużo ryzyk, odłożone.
 - **Magnes** (sąsiednie kody przesuwają się do jednej komórki): niezrozumiały.
 - **Timeout jako ICE:** czas zostaje dla Hot breach.
 - **Akcent kolorystyczny firmy:** kolory mają znaczenie w grze. Firmy różnią się logo, motywem w tle i kodami.
