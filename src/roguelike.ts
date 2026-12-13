@@ -34,9 +34,9 @@ export interface Company {
 // Entry vector: how the run breaks in, listed as neutral traits; #2 and #3 are harder than #1.
 export interface Entry {
   id: string; name: string; traits: string[];
-  startItems?: ItemId[]; payLevels?: Partial<Record<PayloadId, number>>; quotaMult?: number;
+  startItems?: ItemId[]; payLevels?: Partial<Record<PayloadId, number>>;
   quotaGrowth?: number; // per-iteration quota growth instead of QUOTA_GROWTH; iteration 1 unchanged
-  shelf?: number; priceDelta?: number; always?: IceId[]; calmStart?: boolean; // calmStart: no entry ICE in the first room of iteration 1
+  shelf?: number; always?: IceId[]; calmStart?: boolean; // calmStart: no entry ICE in the first room of iteration 1
   noDisconnect?: boolean; pickBossIce?: boolean; doublePatch?: boolean;
   family?: Family; // daemon offers come only from this family
   noSell?: true | ItemId[]; // true: nothing sells; a list locks those items and their upgrades
@@ -194,7 +194,7 @@ export const LOOPS = 3;
 export const QUOTA_GROWTH = 2.5;
 // Rounded to 5 so later iterations read as clean numbers.
 export const growthOf = (s: { company: number; entry?: string }) => entryOf(s).quotaGrowth ?? QUOTA_GROWTH;
-export const quota = (s: RunState, i = s.section) => Math.round((sections(s)[i].quota * growthOf(s) ** s.loop * (entryOf(s).quotaMult ?? 1)) / 5) * 5;
+export const quota = (s: RunState, i = s.section) => Math.round((sections(s)[i].quota * growthOf(s) ** s.loop) / 5) * 5;
 
 // Shared run result: a square per finished room and a line per iteration, by data over the quota.
 export function shareSquares(s: RunState): string[] {
@@ -1150,8 +1150,7 @@ export const prioId = (items: ItemId[]) => (['prio2', 'prio1'] as const).find((i
 export const RACK_BASE = 4;
 export const RACK_MAX = 9;
 // The first extra slot is cheaper: $3, then $6, $8, $10, $12.
-export const slotCost = (s: RunState) => (s.rack === RACK_BASE ? 3 : 4 + 2 * (s.rack - RACK_BASE)) + (entryOf(s).priceDelta ?? 0);
-export const priceOf = (s: RunState, id: ItemId) => Math.max(1, ITEMS[id].price + (entryOf(s).priceDelta ?? 0));
+export const slotCost = (s: RunState) => s.rack === RACK_BASE ? 3 : 4 + 2 * (s.rack - RACK_BASE);
 // The Co-processor module adds one daemon slot.
 export const daemonSlots = (s: RunState) => DAEMON_SLOTS + (s.items.includes('socket') ? 1 : 0);
 export const unitsOf = (id: ItemId) => item(id).u ?? 1;
@@ -1217,15 +1216,14 @@ export function lockItem(s: RunState, id: ItemId): boolean {
 
 // patch.zip: one per shop visit; opening it shows ZIP_PICKS random payloads (seeded per visit), the player keeps one.
 export const ZIP_PRICE = 1, ZIP_PICKS = 3, ZIP_DOUBLE_ODDS = 0.15;
-export const zipPrice = (s: RunState) => ZIP_PRICE + (entryOf(s).priceDelta ?? 0);
 export const zipSold = (s: RunState) => s.zipVisit === visit(s);
 export function buyZip(s: RunState): boolean {
-  if (zipSold(s) || s.credits < zipPrice(s)) return false;
-  s.credits -= zipPrice(s);
+  if (zipSold(s) || s.credits < ZIP_PRICE) return false;
+  s.credits -= ZIP_PRICE;
   s.zipVisit = visit(s);
   const r = rng(hashStr(s.seed + '/zip/' + visit(s)));
   s.zipOpen = shuffled(Object.keys(PAYLOADS), r).slice(0, ZIP_PICKS).map((id) => [id, r() < ZIP_DOUBLE_ODDS ? 2 : 1]);
-  logEvent(s, 'shop · patch.zip −$' + zipPrice(s));
+  logEvent(s, 'shop · patch.zip −$' + ZIP_PRICE);
   return true;
 }
 export function pickZip(s: RunState, i: number): boolean {
@@ -1239,7 +1237,7 @@ export function pickZip(s: RunState, i: number): boolean {
 }
 
 export function buy(s: RunState, id: ItemId): boolean {
-  const it = item(id), price = priceOf(s, id);
+  const it = item(id), price = it.price;
   if (!s.shelf.includes(id) || s.credits < price || rackFull(s, id)) return false;
   s.credits -= price;
   s.items = s.items.filter((o) => o !== it.needs).concat(id);
