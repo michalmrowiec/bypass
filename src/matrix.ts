@@ -90,7 +90,7 @@ export function cellView(b: Board, r: number, c: number): CellView {
   let burnLeft: number | undefined;
   if (hidden) cls.push('enc');
   if (code === WILD) cls.push('wild');
-  if (code === BLOCK) cls.push(b.puzzle.shape ? 'void' : 'ice');
+  if (code === BLOCK) cls.push(b.puzzle.mask?.[r]?.[c] === '#' ? 'void' : 'ice');
   if (b.m.nodes?.some((q) => same(q, r, c))) tags.push('node');
   if (b.m.cash?.some((q) => same(q, r, c))) tags.push('cash');
   if (same(b.m.trap, r, c)) { cls.push('trap'); tags.push('trap'); }

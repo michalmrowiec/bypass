@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { canSell, leadsBonus, rarityOf, COMPANIES, DAEMONS, forSale, growthOf, sell, stockShop, needsStartChoice, newRunState, offerDaemons, quota, type DaemonId, type Entry, type ItemId } from './roguelike';
+import { canSell, rarityOf, COMPANIES, DAEMONS, forSale, growthOf, sell, stockShop, needsStartChoice, newRunState, offerPacks, quota, type DaemonId, type Entry, type ItemId } from './roguelike';
 
 const runner = (Object.keys(DAEMONS) as DaemonId[]).filter((id) => DAEMONS[id].family === 'Runner');
 
@@ -21,20 +21,11 @@ describe('entry challenge fields', () => {
     expect(growthOf(newRunState(1))).toBe(2.5);
   });
 
-  it('a fixed family offers only that family', () => {
-    withEntry({ family: 'Runner', offer: 4 }, (s) => {
-      expect(needsStartChoice(s)).toBeUndefined();
-      const o = offerDaemons(s);
-      expect(o.length).toBe(4);
-      for (const id of o) expect(DAEMONS[id].family).toBe('Runner');
-    });
-  });
-
   it('a family offer refills from the last offer when the family runs short', () => {
-    withEntry({ family: 'Runner', offer: 4 }, (s) => {
+    withEntry({ family: 'Runner' }, (s) => {
       s.daemons = runner.slice(3);
       s.lastOffer = runner.slice(0, 2);
-      const o = offerDaemons(s);
+      const o = offerPacks(s)[0].cards;
       expect(o.length).toBe(3);
       expect(o.every(Boolean)).toBe(true);
       expect(o.some((id) => s.daemons.includes(id))).toBe(false);
@@ -45,7 +36,7 @@ describe('entry challenge fields', () => {
   it('an old save family is ignored', () => {
     withEntry({ family: 'Runner' }, (s) => {
       Object.assign(s, { family: 'Ghost' });
-      for (const id of offerDaemons(s)) expect(DAEMONS[id].family).toBe('Runner');
+      for (const id of offerPacks(s)[0].cards) expect(DAEMONS[id].family).toBe('Runner');
     });
   });
 
@@ -76,15 +67,11 @@ describe('entry challenge fields', () => {
     });
   });
 
-  it('the bonus label only marks a rare or legendary lead', () => {
+  it('a legendary bonus with only commons left carries no rarity label', () => {
     withEntry({ family: 'Runner' }, (s) => {
       s.legendOffer = true;
       s.daemons = runner.filter((id) => rarityOf(id) !== 'common');
-      const o = offerDaemons(s);
-      expect(o.every((id) => rarityOf(id) === 'common')).toBe(true);
-      expect(leadsBonus(s, o)).toBe(false);
-      s.daemons = [];
-      expect(leadsBonus(s, offerDaemons(s))).toBe(true);
+      expect(offerPacks(s)[0].tier).toBeUndefined();
     });
   });
 });

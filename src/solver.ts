@@ -14,7 +14,7 @@ export function canComplete(run: Run, p: Puzzle, budget = 60_000, tools: Tools =
   const buf = [...run.buffer];
   const used = new Set(run.used);
   const burnt = new Map(run.burnt);
-  const hot = (r: number, c: number) => (burnt.get(r + ',' + c) ?? 0) > buf.length;
+  const hot = (r: number, c: number) => (burnt.get(r + ',' + c) ?? 0) > k;
   // Conveyor: a belt cell holds the code the belt has slid under it by the k-th pick (k = picks made so far).
   let k = run.path.length;
   const belt = p.belt;
@@ -31,12 +31,11 @@ export function canComplete(run: Run, p: Puzzle, budget = 60_000, tools: Tools =
     // A Dual cell (off the belt) branches on both its codes.
     const alt = belt?.row === r ? undefined : altOf(p, r, c);
     const vs = alt ? [code(r, c), alt] : [code(r, c)];
-    const len = buf.length + (twice ? 2 : 1);
     k++;
     const was = run.burn ? NEAR.map(([dr, dc]) => {
-      const k = r + dr + ',' + (c + dc), old = burnt.get(k);
-      burnt.set(k, Math.max(old ?? 0, len + run.burn!));
-      return [k, old] as const;
+      const at = r + dr + ',' + (c + dc), old = burnt.get(at);
+      burnt.set(at, Math.max(old ?? 0, k + run.burn!));
+      return [at, old] as const;
     }) : [];
     let ok = false;
     for (const v of vs) {
@@ -48,7 +47,7 @@ export function canComplete(run: Run, p: Puzzle, budget = 60_000, tools: Tools =
       if (twice) buf.pop();
       if (ok) break;
     }
-    for (const [k, old] of was.reverse()) { if (old === undefined) burnt.delete(k); else burnt.set(k, old); }
+    for (const [at, old] of was.reverse()) { if (old === undefined) burnt.delete(at); else burnt.set(at, old); }
     k--;
     if (fresh) used.delete(key);
     return ok;

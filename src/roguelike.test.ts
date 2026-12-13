@@ -3,7 +3,7 @@ import { contains, isLegal, newRun, partner, pick, WILD } from './game';
 import { canComplete } from './solver';
 import { BLOCK, generate } from './generator';
 import {
-  buy, canExitRoom, exitRoom, EXIT_CREDIT, EXIT_FULL_CREDIT, DATA_BY_LEN, daemonsAfterMatrix, endMatrix, finishMatrix, forSale, matrixData, movePreview, newRunState, nextSection, offerDaemons, offerPacks, played, shareSquares,
+  buy, canExitRoom, exitRoom, EXIT_CREDIT, EXIT_FULL_CREDIT, DATA_BY_LEN, daemonsAfterMatrix, endMatrix, finishMatrix, forSale, matrixData, movePreview, newRunState, nextSection, offerPacks, played, shareSquares,
   beltRow, LOOPS, NO_PORT_ICE, sections, burnOf, COMPANIES, roomIce, companyOpen, quota, revealed, coverage, cutMarks, dealRunMatrix, placeCells, sideDoor, swapDaemon, SWAP_COST, swapCost, scoreMatrix, buySlot, restartMatrix, sell, slotCost, RACK_BASE, sectionMatrix, SHELF, fitPaint, splitTarget, canSplit, stockShop, lockItem,
   setMiner, minerIdle, entryOf, payLevel, priceOf, zipPrice, setBossIce, canDisconnect, needsStartChoice, DAEMONS, bountyMet, claimReward, rewardsFor, bountyFor, bountyHere, BOUNTIES_PER_LOOP, plantRepeat, rarityOf, daemonSlots, DAEMON_SLOTS, trapCell, firstTargetData, sellValue, payloadFor, PAYLOADS, rewardPatch, rewardText, migratePayloads, buyZip, pickZip, zipSold, ZIP_PRICE, type DaemonId, type ItemId,
 } from './roguelike';
@@ -225,18 +225,26 @@ describe('daemons', () => {
     expect(minerIdle({ ...run(), items: ['chip'] as ItemId[] })).toBe(false);
   });
 
-  it('offers 4 distinct unowned daemons, stable per seed and section', () => {
-    const s = run('chain');
-    const o = offerDaemons(s);
-    expect(new Set(o).size).toBe(4);
-    expect(o).not.toContain('chain');
-    expect(offerDaemons(run('chain'))).toEqual(o);
+  it('still offers daemons with every slot full', () => {
+    const o = offerPacks(run('chain', 'cache', 'corner', 'silent')).flatMap((p) => p.cards);
+    expect(o.length).toBeGreaterThanOrEqual(6);
+    expect(o.some((id) => ['chain', 'cache', 'corner', 'silent'].includes(id))).toBe(false);
   });
 
-  it('still offers daemons with every slot full', () => {
-    const o = offerDaemons(run('chain', 'cache', 'corner', 'silent'));
-    expect(o).toHaveLength(4);
-    expect(o.some((id) => ['chain', 'cache', 'corner', 'silent'].includes(id))).toBe(false);
+  it('Long jump counts the real ends of a lane on a shaped board', () => {
+    const mask = Array(8).fill('....####');
+    const long = (path: [number, number][], m?: string[]) => scoreMatrix({ ...ctx, path, n: 8, mask: m }, run('longjump')).fired;
+    expect(long([[0, 0], [7, 0], [7, 3]], mask)).toEqual([['longjump', { flat: 30 }]]);
+    expect(long([[0, 0], [7, 0], [7, 3]])).toEqual([['longjump', { flat: 15 }]]);
+    expect(long([[0, 0], [6, 0], [6, 2]], mask)).toEqual([]);
+    expect(movePreview([[0, 0], [7, 0]], [7, 2], 8, ['longjump'], [], undefined, [], mask)).toEqual([]);
+    expect(movePreview([[0, 0], [7, 0]], [7, 3], 8, ['longjump'], [], undefined, [], mask).map((p) => p.now)).toEqual(['15']);
+  });
+
+  it('a swapped out daemon takes its stack and paint with it', () => {
+    const s = { ...run('heartbeat', 'painter'), credits: 99, stacks: { heartbeat: 5, uptime: 2 }, paint: { '0,0': 14 }, paintFaded: ['0,0'] };
+    expect(swapDaemon(s, 'heartbeat', 'cache') && swapDaemon(s, 'painter', 'chain')).toBe(true);
+    expect([s.stacks, s.paint, s.paintFaded]).toEqual([{ uptime: 2 }, undefined, undefined]);
   });
 
   it('previews only the owned path daemons for one move', () => {
@@ -383,9 +391,9 @@ describe('shop', () => {
   });
 
   it('an offer leaves out the daemons of the previous one', () => {
-    const s = newRunState(1), o = offerDaemons(s);
+    const s = newRunState(1), o = offerPacks(s)[0].cards;
     s.lastOffer = o;
-    expect(offerDaemons(s).filter((id) => o.includes(id))).toEqual([]);
+    expect(offerPacks(s).flatMap((p) => p.cards).filter((id) => o.includes(id))).toEqual([]);
   });
 
   it('items reshape the room matrix', () => {
@@ -872,7 +880,7 @@ describe('playtest daemons, bounties and Glob', () => {
 
   it('offers follow the rarity odds', () => {
     let legendary = 0, slots = 0;
-    for (let seed = 0; seed < 2000; seed++) for (const id of offerDaemons(newRunState(seed))) { slots++; if (rarityOf(id) === 'legendary') legendary++; }
+    for (let seed = 0; seed < 2000; seed++) for (const id of offerPacks(newRunState(seed)).flatMap((p) => p.cards)) { slots++; if (rarityOf(id) === 'legendary') legendary++; }
     expect(legendary / slots).toBeGreaterThan(0.02);
     expect(legendary / slots).toBeLessThan(0.09);
   });
@@ -937,12 +945,6 @@ describe('round 3: All-in, Overtime, Repeater, rewards', () => {
       expect([a, b]).not.toContain('stack');
       expect(rewardsFor(seed, ['heartbeat'])).toHaveLength(2);
     }
-  });
-
-  it('a legendary reward makes the next offer lead with a legendary', () => {
-    const s = newRunState(3);
-    s.legendOffer = true;
-    expect(rarityOf(offerDaemons(s)[0])).toBe('legendary');
   });
 });
 
@@ -1166,16 +1168,23 @@ describe('entries', () => {
     expect(packs[0].cards.every((id) => rarityOf(id) === 'legendary')).toBe(true);
   });
 
+  it('a legendary bonus with no legendary left promises only what it holds', () => {
+    const s = newRunState(1, co('meridian'), 'nightshift'); // Cron has no legendary
+    s.legendOffer = true;
+    const [p] = offerPacks(s);
+    expect([p.tier, p.cards.map(rarityOf)]).toEqual(['rare', ['rare', 'rare']]);
+    expect(rewardText(s, 'legend')).toContain('rare');
+    expect(rewardText(newRunState(1), 'legend')).toContain('legendary');
+  });
+
   it('a fixed-family entry offers a single pack of that family', () => {
     const p = offerPacks(newRunState(1, co('meridian'), 'nightshift'));
     expect(p.map((x) => [x.kind, x.fams, x.cards.length])).toEqual([['one', ['Cron'], 3]]);
     expect(p[0].cards.every((id) => DAEMONS[id].family === 'Cron')).toBe(true);
   });
 
-  it('Night shift offers 4 Cron daemons at normal prices', () => {
+  it('Night shift shops at normal prices', () => {
     const s = { ...newRunState(1, co('meridian'), 'nightshift'), credits: 10, shelf: ['thumb'] as ItemId[] };
-    const o = offerDaemons(s);
-    expect([o.length, o.every((id) => DAEMONS[id].family === 'Cron')]).toEqual([4, true]);
     expect([priceOf(s, 'thumb'), zipPrice(s), slotCost(s)]).toEqual([2, 1, 3]);
     expect(buy(s, 'thumb')).toBe(true);
     expect(s.credits).toBe(8);
@@ -1184,7 +1193,7 @@ describe('entries', () => {
   it('Signal flaw offers only Runner daemons, with no start choice', () => {
     const s = newRunState(1, co('argus'), 'signal');
     expect(needsStartChoice(s)).toBeUndefined();
-    for (const id of offerDaemons(s)) expect(DAEMONS[id].family).toBe('Runner');
+    for (const id of offerPacks(s)[0].cards) expect(DAEMONS[id].family).toBe('Runner');
   });
 
   it('Paper trail picks the boss ICE only at the start, from the company pool', () => {

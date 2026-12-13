@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { generate, hashStr, SIZES, type Puzzle } from './generator';
-import { SPRINTS, newRun, pick } from './game';
+import { coinSort, generate, hashStr, rng, SIZES, type Puzzle } from './generator';
+import { SPRINTS, isLegal, newRun, pick } from './game';
 import { canComplete } from './solver';
 
 describe('canComplete', () => {
@@ -27,6 +27,13 @@ describe('canComplete', () => {
     const p: Puzzle = { grid: [['QQ', 'XX'], ['ZZ', 'YY']], targets: [['YY', 'QQ']], l: 4 };
     expect(canComplete(newRun(), p, Infinity)).toBe(false);
     expect(canComplete(newRun(), { ...p, belt: { row: 0, base: ['QQ', 'XX'] } }, Infinity)).toBe(true);
+  });
+
+  it('counts Corruption by picks, not by buffer codes (a Repeater adds two per pick)', () => {
+    const p: Puzzle = { grid: [['AA', 'CC'], ['BB', 'DD']], targets: [['BB', 'DD']], l: 4 };
+    const run = { ...newRun(), buffer: ['AA', 'AA', 'BB'], used: new Set(['0,0', '1,0']), path: [[0, 0], [1, 0]] as [number, number][], idx: 1, burn: 1, burnt: new Map([['1,1', 3]]) };
+    expect(isLegal(run, 1, 1, p)).toBe(false);
+    expect(canComplete(run, p, Infinity)).toBe(false);
   });
 
   it('sees a target that is still reachable', () => {
@@ -86,6 +93,16 @@ describe('Dual cells', () => {
   });
 });
 
+describe('coinSort', () => {
+  // Node and Chrome share V8: matching its native sort keeps every seed dealt before coinSort, and gives other browsers the same boards.
+  it('orders and draws exactly like V8 sorting with a random comparator', () => {
+    for (let len = 0; len <= 9; len++) for (let seed = 0; seed < 300; seed++) {
+      const a = rng(seed), b = rng(seed), list = Array.from({ length: len }, (_, i) => i);
+      expect([coinSort([...list], a), a()]).toEqual([[...list].sort(() => b() - 0.5), b()]);
+    }
+  });
+});
+
 describe('board shapes', () => {
   it('a solo port pair sits in one matrix, ends in different rows and columns', () => {
     for (let s = 1; s <= 30; s++) {
@@ -102,7 +119,7 @@ describe('board shapes', () => {
     const mask = ['##...##', '##...##', '.......', '.......', '.......', '##...##', '##...##'];
     for (let s = 1; s <= 30; s++) {
       const p = generate(s, { n: 7, lens: [2, 3, 3], links: [1], slack: 0, mask });
-      expect(p.shape).toBe(true);
+      expect(p.mask).toEqual(mask);
       mask.forEach((row, r) => [...row].forEach((m, c) => expect(p.grid[r][c] === '##').toBe(m === '#')));
       expect(canComplete(newRun(), p)).toBe(true);
     }

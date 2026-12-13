@@ -11,7 +11,7 @@ import {
 } from './matrix';
 import {
   buy, verOf, canExitRoom, exitRoom, exitCredit, EXIT_FULL_CREDIT, coverage, ROTATE_DATA, thumbData, prioId, firstTarget, PRIO_MULT, played, DAEMON_SLOTS, daemonSlots, DAEMONS, SLOTS_PER_CREDIT, IDLE_CAP, DATA_BY_LEN, finishMatrix, forSale, ITEMS, movePreview, newRunState, nextSection,
-  burnOf, COMPANIES, companyOpen, isBoss, LOOPS, PATCH_COVER, PATCH_DOUBLE, overtimeCarry, quota, QUOTA_GROWTH, growthOf, revealed, roomIce, sections, ICE, nodeData, offerPacks, type DaemonPack, rerollCost, swapCost, swapDaemon, scopeOf, streakOf, rarityOf, BOUNTIES, bountySpots, bountyMet, travelledOf, claimReward, BOUNTY_STACKS, REWARDS, rewardText, type BountyId, type RewardId, restartMatrix, RACK_MAX, slotCost, rackFull, unitsOf, usedSlots, sellFor, sellValue, olderVersions, sell, canSell, leadsBonus, buySlot, scoreMatrix, sectionMatrix, splitTarget, rotateTarget, canSnapshot, takeSnapshot, nextSeed, canSplit, SPLIT_MIN, stockShop, lockItem,
+  burnOf, COMPANIES, companyOpen, isBoss, LOOPS, PATCH_COVER, PATCH_DOUBLE, overtimeCarry, quota, QUOTA_GROWTH, growthOf, revealed, roomIce, sections, ICE, nodeData, offerPacks, type DaemonPack, rerollCost, swapCost, swapDaemon, scopeOf, streakOf, rarityOf, BOUNTIES, bountySpots, bountyMet, travelledOf, claimReward, BOUNTY_STACKS, REWARDS, rewardText, type BountyId, type RewardId, restartMatrix, RACK_MAX, slotCost, rackFull, unitsOf, usedSlots, sellFor, sellValue, olderVersions, sell, canSell, buySlot, scoreMatrix, sectionMatrix, splitTarget, rotateTarget, canSnapshot, takeSnapshot, nextSeed, canSplit, SPLIT_MIN, stockShop, lockItem,
   logEvent, dmnFile, bonusKey, shareSquares, PAYLOADS, payloadFor, payLevel, payEffect, payFile, payBase, COMPILE_EVERY, setHotkey, rechargeUps, UPS_BATTERY, migratePayloads, buyZip, pickZip, zipSold, zipPrice, priceOf, entryOf, entriesOpen, entryKey, needsStartChoice, setBossIce, setMiner, minerIdle, canDisconnect, ZIP_PICKS, type PayloadId, type Company, type Entry, type Patch, type Preview, type DaemonId, type Effect, type IceId, type ItemId, type MatrixCtx, type RunState, type Score,
 } from './roguelike';
 import {
@@ -31,6 +31,7 @@ const S = {
   seed: 0,
   puzzle: { grid: [], targets: [], l: 0 } as Puzzle,
   run: newRun(),
+  day: utcDate(), // the daily in play; finishing after midnight UTC still counts for it
   tries: 1,
   start: 0,
   elapsed: 0,
@@ -75,7 +76,8 @@ const doneSeen = new Set<number>();
 let cursor: [number, number] | null = null;
 // Scratchpad: planned picks and path items, shown as numbered markers and a greyed buffer; ./run plays them, items included.
 let plan: Step[] = [], planning = false, planRun: unknown = null;
-const dailyKey = () => 'bypass:' + utcDate();
+const dailyKey = () => 'bypass:' + S.day;
+const TRIES = 'bypass:tries'; // today's daily tries, so a reload or another mode does not refill them
 const sprintBestKey = () => 'bypass:sprintBestMs:' + S.sprintLen;
 const stages = () => SPRINTS[S.sprintLen];
 const challengeKind = (): ChallengeKind => (S.mode === 'sprint' ? (('sprint' + S.sprintLen) as ChallengeKind) : S.size);
@@ -268,7 +270,7 @@ const famCounts = (ids: DaemonId[]): [string, number][] => {
 };
 const FAM_COLOR: Record<string, string> = { splicer: 'var(--cyan)', ghost: '#b9a6ff', runner: '#f0b35a', cron: '#c6e46b', botnet: '#ff8f6b', root: '#f2f5f8' };
 function render() {
-  const { grid, targets, l } = S.puzzle;
+  const { grid, targets, l, mask } = S.puzzle;
   const n = grid.length, cols = grid[0].length, w = S.puzzle.half;
   const { buffer, axis, idx } = S.run;
   const g = $('grid');
@@ -286,7 +288,7 @@ function render() {
   const pl = planBoard();
   // Port board: the two matrices sit apart, with a narrow gap column between them.
   // Shaped boards drop fully masked columns; a narrow one (8×4) keeps the cell size of a 6×6 instead of growing.
-  const live = Array.from({ length: cols }, (_, c) => !S.puzzle.shape || grid.some((row) => row[c] !== BLOCK)), k = live.filter(Boolean).length;
+  const live = Array.from({ length: cols }, (_, c) => !mask || mask.some((row) => row[c] !== '#')), k = live.filter(Boolean).length;
   g.style.gridTemplateColumns = w ? 'auto repeat(' + w + ',minmax(0,1fr)) 10px repeat(' + w + ',minmax(0,1fr))' : 'auto repeat(' + k + ',minmax(0,1fr))';
   g.style.maxWidth = !w && k < 6 ? 'calc(' + k + ' / 6 * 100%)' : '';
   g.style.marginInline = g.style.maxWidth ? 'auto' : '';
@@ -315,7 +317,7 @@ function render() {
   const moved = !!S.puzzle.belt && S.run.path.length > 0 && S.run.path.length !== beltSeen;
   beltSeen = S.run.path.length;
   for (let r = 0; r < n; r++) for (let c = 0; c < cols; c++) {
-    if (!live[c] || (S.puzzle.shape && grid[r].every((v) => v === BLOCK))) continue; // masked rows and columns take no space
+    if (!live[c] || (mask && !/[^#]/.test(mask[r]))) continue; // masked rows and columns take no space
     if (c === 0) hx(rowName(r), free ? r === free[0] : axis === 'row' && r === idx, S.puzzle.belt?.row === r ? ' belt' : '');
     if (w && c === w) gap();
     const b = document.createElement('button');
@@ -1228,9 +1230,10 @@ const owned = (shop = false) => {
 // Daemon offer: sealed packs to choose from (offerPacks); the picked one opens and its daemons go on offer as before.
 // Glass style opens it in 3D (pack3d.ts, lazily loaded); classic style or no WebGL shows flat pack buttons and the card list.
 let packs: DaemonPack[] = [];
-const packName = (p: DaemonPack) => (p.kind === 'legend2' ? 'legendary.tgz' : p.kind === 'mix' ? 'mixed.tgz' : p.fams.map((f) => f.toLowerCase()).join('+') + '.tgz');
+const twoLegends = (p: DaemonPack) => p.kind === 'legend2' && p.cards.every((id) => rarityOf(id) === 'legendary');
+const packName = (p: DaemonPack) => (p.kind === 'legend2' ? (twoLegends(p) ? 'legendary.tgz' : 'bonus.tgz') : p.kind === 'mix' ? 'mixed.tgz' : p.fams.map((f) => f.toLowerCase()).join('+') + '.tgz');
 const packSub = (p: DaemonPack) => (p.cards.length > 3 && p.kind !== 'legend2' ? 'mega · ' : '') + p.cards.length + ' daemons · ' + (p.kind === 'mix' ? 'all families' : p.fams.length + (p.fams.length > 1 ? ' families' : ' family'));
-const packBadge = (p: DaemonPack) => (p.kind === 'legend2' ? 'LEGENDARY ×2' : p.tier ? p.tier.toUpperCase() + '+' : '');
+const packBadge = (p: DaemonPack) => (twoLegends(p) ? 'LEGENDARY ×2' : p.tier ? p.tier.toUpperCase() + '+' : '');
 function showOffer() {
   packs = offerPacks(R);
   if (!packs.length) return showShop();
@@ -1242,8 +1245,8 @@ function showOffer() {
   const costs = R.daemons.map(swapCost), lo = Math.min(...costs), hi = Math.max(...costs);
   const range = money(lo) + (hi > lo ? '–' + money(hi) : '');
   const poor = full && R.credits < lo;
-  const bonus = (i: number) => (packs[R.packPick ?? 0]?.kind === 'legend2' || (i === 0 && leadsBonus(R, offer)) ? "<span class='bnt'>bonus</span> " : '');
-  const offerCard = (i: number, cls: string) => card(offer[i], i, 'button', bonus(i) + rich(DAEMONS[offer[i]].text), !full ? 'install ›' : poor ? 'need ' + money(lo) : 'swap in · ' + range, cls + (poor ? ' poor' : ''));
+  const bonus = packs[R.packPick ?? 0]?.kind === 'legend2' ? "<span class='bnt'>bonus</span> " : '';
+  const offerCard = (i: number, cls: string) => card(offer[i], i, 'button', bonus + rich(DAEMONS[offer[i]].text), !full ? 'install ›' : poor ? 'need ' + money(lo) : 'swap in · ' + range, cls + (poor ? ' poor' : ''));
   const take = (i: number) => { if (!full) { R.daemons.push(offer[i]); note('offer · installed ' + dmnFile(offer[i])); showShop(); } else if (!poor) showSwap(offer[i]); };
   const glass = pick === undefined && use3d();
   const flat = (p: DaemonPack, i: number) => "<button class='packbtn" + (p.tier ? ' t-' + p.tier : '') + "' data-pack='" + i + "'>"
@@ -1272,7 +1275,7 @@ function showOffer() {
   const hosts = [...$('modalBox').querySelectorAll<HTMLElement>('.pk3')], handles: (PackHandle | null)[] = [];
   const fallback = () => { if (!hosts[0]?.isConnected) return; style = 'classic'; showOffer(); style = 'glass'; };
   import('./pack3d').then((m) => Promise.all(packs.map((p, i) => m.mountPack3d(hosts[i], {
-    fams: p.fams.map((f) => f.toLowerCase()), tier: p.tier, emblem: p.kind === 'legend2' ? 'LEGENDARY ×2' : undefined, name: packName(p), sub: packSub(p), rars: p.cards.map(rarityOf),
+    fams: p.fams.map((f) => f.toLowerCase()), tier: p.tier, emblem: twoLegends(p) ? 'LEGENDARY ×2' : undefined, name: packName(p), sub: packSub(p), rars: p.cards.map(rarityOf),
   }, {
     animate: !matchMedia('(prefers-reduced-motion: reduce)').matches, log,
     onPick: () => {
@@ -1343,7 +1346,7 @@ let zipTimers: number[] = [];
 const STYLE = 'bypass:style';
 let style: 'glass' | 'classic' = load<string>(STYLE) === 'classic' ? 'classic' : 'glass';
 function syncStyle() { document.documentElement.dataset.style = style; $('styleBtn').textContent = 'style: ' + style; }
-let zipOpened: string | undefined; // the shop visit whose 3D patch.zip was already opened, so a re-render skips the seal
+let zipOpened: string | undefined; // the run and shop visit whose 3D patch.zip was already opened, so a re-render skips the seal
 const use3d = () => style === 'glass' && webglOk();
 const plainEffect = (e: Effect) => [e.flat && '+' + e.flat + ' data', e.boost && '+' + e.boost + ' boost', e.mult && '×' + e.mult].filter(Boolean).join(' · ');
 const zipCard3 = (id: string, n: number): ZipCard => {
@@ -1417,7 +1420,7 @@ function wireZip() {
   $('modalBox').querySelectorAll<HTMLElement>('[data-zip]').forEach((b) => { b.onclick = () => keepZip(+b.dataset.zip!); });
   const host = document.getElementById('zip3d');
   if (host && R.zipOpen) { // glass style: three.js loads lazily; if it or WebGL fails, the 2D archive takes over
-    const anim = zipAnim, visit = R.zipVisit;
+    const anim = zipAnim, visit = R.seed + '/' + R.zipVisit;
     zipAnim = false;
     const fallback = () => { if (!host.isConnected) return; host.closest('.zipzone')!.classList.remove('z3try'); zipAnim = anim; unzipDom(); };
     import('./zip3d')
@@ -1559,8 +1562,8 @@ const firmCard = (co: Company | undefined, i: number) => {
   const front = co ? face('front', won + logo(co.id) + '<b>' + co.name + '</b><p>' + co.text + '</p>'
     + (best ? "<span class='fbest'>best " + best.data + DI + ' · ' + fmt(best.ms) + '</span>' : '') + (isOpen(i) ? "<span class='fhint'>details ›</span>" : lock))
     : face('front', logo() + '<b>??? ????????</b><p>Classified. Breach the previous contract to unlock.</p>');
-  // ICE the previous company did not have.
-  const prev = COMPANIES[i - 1], fresh = co && prev ? [...co.ice, ...co.patches].filter((id) => !prev.ice.includes(id) && !prev.patches.includes(id)) : [];
+  // ICE no earlier company had.
+  const known = COMPANIES.slice(0, i).flatMap((c) => [...c.ice, ...c.patches, ...(c.always ?? [])]), fresh = co && i ? [...co.ice, ...co.patches].filter((id) => !known.includes(id)) : [];
   const back = co ? face('back', '<b>' + co.name + "</b><table class='frooms'><tr><th>room</th><th>size</th><th>matrices</th><th>quota</th></tr>"
     + co.sections.map((s) => '<tr><td>' + s.name + (s.ice ? ' ' + iceTags(s.ice) : '') + '</td><td>' + roomSize(s.size) + '</td><td>' + s.matrices + '</td><td>' + s.quota + '</td></tr>').join('')
     + "</table><p class='meta'>" + LOOPS + ' iterations, quotas ×' + QUOTA_GROWTH + ' each</p>'
@@ -2187,7 +2190,6 @@ function useCharge() {
   R.charges--;
   M.charge = true;
   logAct({ x: 1 });
-  logEvent(R, '×2 data charge spent');
   note('×2 data charge spent');
   render();
 }
@@ -2208,6 +2210,7 @@ function finish(sc: number, disconnected = false) {
       save(dailyKey(), rec);
       html = resultHtml(rec);
     } else {
+      save(TRIES, { day: S.day, n: S.tries + 1 });
       const left = MAX_TRIES - S.tries;
       html = '<h2>' + sc + "/3 uploaded</h2><p>" + left + ' ' + (left === 1 ? 'try' : 'tries')
         + " left on today's matrix.</p><div class='row'><button class='btn' id='retry'>Try again</button></div>";
@@ -2346,9 +2349,10 @@ const sprintMeta = () => {
 const SITE: string = import.meta.env.VITE_SITE ?? '';
 const siteLine = () => (SITE ? '\n' + SITE : '');
 
+const dailyNo = () => String(dayNumber(new Date(S.day))).padStart(3, '0');
 function shareText(rec: DailyRecord) {
   const bars = '🟩'.repeat(rec.score) + '⬛'.repeat(3 - rec.score);
-  return 'ROOTRUN #' + String(dayNumber()).padStart(3, '0') + '\n'
+  return 'ROOTRUN #' + dailyNo() + '\n'
     + bars + ' ' + rec.score + '/3 · try ' + rec.tries + '/' + MAX_TRIES + ' · ' + fmt(rec.time) + siteLine();
 }
 
@@ -2405,7 +2409,6 @@ function playBill(sc: Score, room: string, before: number, goal: number) {
   data = 0; boost = 0; mult = 1;
   const timers: number[] = [];
   const fmtM = (m: number) => num(m);
-  const bump = (el: HTMLElement) => { el.classList.remove('bump'); void el.offsetWidth; el.classList.add('bump'); };
   const roll = (el: HTMLElement, from: number, to: number, ms: number, show = (n: number) => String(Math.round(n))) => {
     const t0 = performance.now();
     const f = (t: number) => {
@@ -2602,8 +2605,11 @@ function setMode(m: Mode, seed = randomSeed(), challenge: number | null = null) 
   document.querySelectorAll<HTMLElement>('[data-size]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.size === S.size)));
   document.querySelectorAll<HTMLElement>('[data-len]').forEach((b) => b.setAttribute('aria-pressed', String(+b.dataset.len! === S.sprintLen)));
   if (m === 'daily') {
-    $('meta').textContent = 'Daily #' + String(dayNumber()).padStart(3, '0') + ' · ' + utcDate();
-    S.puzzle = generate(hashStr('bypass-' + utcDate()));
+    S.day = utcDate();
+    const spent = load<{ day: string; n: number }>(TRIES);
+    if (spent?.day === S.day) S.tries = spent.n;
+    $('meta').textContent = 'Daily #' + dailyNo() + ' · ' + S.day;
+    S.puzzle = generate(hashStr('bypass-' + S.day));
     resetRun();
     const rec = load<DailyRecord>(dailyKey());
     if (rec) { S.over = true; render(); showResult(rec.score === 3, resultHtml(rec)); }

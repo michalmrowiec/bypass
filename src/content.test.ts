@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { canComplete } from './solver';
 import { applyPick, canPick, dealBoard, isStuck, loopAny, type Board } from './matrix';
 import { contains } from './game';
-import { COMPANIES, ICE, ITEMS, newRunState, type IceId, type ItemId, type RunState } from './roguelike';
+import { COMPANIES, ICE, ITEMS, newRunState, PAYLOADS, type IceId, type ItemId, type RunState } from './roguelike';
 
 const SEEDS = Array.from({ length: 20 }, (_, i) => i + 1);
 const boss = (company: number) => COMPANIES[company].sections.length - 1;
@@ -27,6 +27,11 @@ function beltPlanWorks(b: Board): boolean {
   const up = b.puzzle.targets.filter((t) => contains(b.run.buffer, t)).length;
   return b.ctx.ice.includes('throttle') ? up > 0 : up === b.puzzle.targets.length;
 }
+
+it('texts shown in single-quoted HTML attributes hold no quote or tag', () => {
+  for (const x of [...Object.values(ITEMS), ...Object.values(ICE), ...Object.values(PAYLOADS)]) expect(x.text).not.toMatch(/['<>]/);
+  for (const c of COMPANIES) for (const e of c.entries) expect([e.name, ...e.traits].join()).not.toMatch(/["<>]/);
+});
 
 describe('content solvability', () => {
   for (const id of Object.keys(ICE) as IceId[]) {

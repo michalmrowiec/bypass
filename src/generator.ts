@@ -32,8 +32,7 @@ export interface Puzzle {
   belt?: { row: number; base: string[] }; // Conveyor: the row's codes before any pick
   half?: number; // port boards: two n×n matrices side by side, `half` (= n) columns each
   ports?: [[number, number], [number, number]][]; // port pairs, first in the left matrix, partner in the right one
-  shape?: true; // a masked board: its ## cells are not there at all
-  mask?: string[]; // the shape's mask, so masked-away cells tell apart from ICE ## cells
+  mask?: string[]; // a shaped board: '#' cells are not there at all, unlike ICE ## cells
   alt?: Record<string, string>; // Dual cells: 'r,c' -> a second code a pick may take instead
 }
 
@@ -55,6 +54,23 @@ export function rng(seed: number): () => number {
     t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
+}
+
+// Shuffle by coin flips, a binary insertion sort: the same draws and order as Chrome's a.sort(() => r() - 0.5).
+// Native sort calls a random comparator differently in each browser, so one seed dealt different boards.
+export function coinSort<T>(a: T[], r: () => number): T[] {
+  const less = () => r() < 0.5;
+  if (a.length < 2) return a;
+  const desc = less();
+  let run = 2;
+  while (run < a.length && less() === desc) run++;
+  if (desc) a.splice(0, run, ...a.slice(0, run).reverse());
+  for (let i = run; i < a.length; i++) {
+    let lo = 0, hi = i;
+    while (lo < hi) { const m = (lo + hi) >> 1; if (less()) hi = m; else lo = m + 1; }
+    a.splice(lo, 0, a.splice(i, 1)[0]);
+  }
+  return a;
 }
 
 // Port board walk: starts in row 0 of the left matrix and must pass at least one port, or the right matrix is decoration.
@@ -117,8 +133,8 @@ export function generate(seed: number, { n: N, lens, links: linkOpts, slack, cod
     if (!ok) continue;
     // Targets keep the lens order on screen but are planted in a shuffled order; `linked` holds the planted
     // positions j whose target starts with the last code of the target planted just before it.
-    const order = lens.map((_, i) => i).sort(() => r() - 0.5);
-    const linked = new Set(order.slice(1).map((_, j) => j + 1).sort(() => r() - 0.5).slice(0, links));
+    const order = coinSort(lens.map((_, i) => i), r);
+    const linked = new Set(coinSort(order.slice(1).map((_, j) => j + 1), r).slice(0, links));
     const deepAt = deep ? [...linked].find((j) => lens[order[j]] >= 3 && lens[order[j - 1]] >= 3) : undefined;
     if (deep && deepAt === undefined) continue;
     const targets: string[][] = [];
@@ -136,7 +152,7 @@ export function generate(seed: number, { n: N, lens, links: linkOpts, slack, cod
     const grid = Array.from({ length: N }, () => Array.from({ length: board?.half ? 2 * N : N }, () => pick(codes)));
     path.forEach(([pr, pc], i) => (grid[pr][pc] = seq[i]));
     if (!board?.half) grid.forEach((row, y) => row.forEach((_, x) => { if (sealed([y, x])) row[x] = BLOCK; }));
-    const p: Puzzle = { grid, targets, l: planted + slack, path, ...board, ...(mask && { shape: true as const, mask }) };
+    const p: Puzzle = { grid, targets, l: planted + slack, path, ...board, ...(mask && { mask }) };
     if (dual) p.alt = dualCells(p, 1 + Math.floor(r() * dual), codes, r);
     return p;
   }

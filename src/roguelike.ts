@@ -1,5 +1,5 @@
 import { contains, fits, halfOf, newRun, partner, pick, stageSeed, WILD, type Run } from './game';
-import { beltSrc, BLOCK, CODES, generate, hashStr, rng, colsOf, rowsOf, SIZES, type Puzzle, type Size } from './generator';
+import { beltSrc, BLOCK, CODES, coinSort, generate, hashStr, rng, colsOf, rowsOf, SIZES, type Puzzle, type Size } from './generator';
 import { canComplete } from './solver';
 import type { SudoRun } from './sudo';
 
@@ -36,7 +36,7 @@ export interface Entry {
   id: string; name: string; traits: string[];
   startItems?: ItemId[]; payLevels?: Partial<Record<PayloadId, number>>; quotaMult?: number;
   quotaGrowth?: number; // per-iteration quota growth instead of QUOTA_GROWTH; iteration 1 unchanged
-  shelf?: number; offer?: number; priceDelta?: number; always?: IceId[]; calmStart?: boolean; // calmStart: no entry ICE in the first room of iteration 1
+  shelf?: number; priceDelta?: number; always?: IceId[]; calmStart?: boolean; // calmStart: no entry ICE in the first room of iteration 1
   noDisconnect?: boolean; pickBossIce?: boolean; doublePatch?: boolean;
   family?: Family; // daemon offers come only from this family
   noSell?: true | ItemId[]; // true: nothing sells; a list locks those items and their upgrades
@@ -517,10 +517,15 @@ export const isCorner = (p: Cell | undefined, n: number, mask?: string[]) => {
 };
 // Picks alternate row/column, so consecutive cells share a lane; the move length is the distance along it.
 const moveLen = (a: Cell, b: Cell) => (a[0] === b[0] ? Math.abs(a[1] - b[1]) : Math.abs(a[0] - b[0]));
-// Move lengths along the path; a move after a port runs along its partner's line, so it is measured from the partner.
+// From one end of a lane to the other, on the board's real shape.
+const endToEnd = (a: Cell, b: Cell, n: number, mask?: string[]) => {
+  const x = edgesOf(a, n, mask), y = edgesOf(b, n, mask), d = moveLen(a, b);
+  return d > 0 && d < n && (a[0] === b[0] ? x.side && y.side : x.end && y.end);
+};
+// Moves along the path, [from, to]; a move after a port runs along its partner's line, so it starts at the partner.
 // stay: port picks that did not jump (Loopback back through a port), measured from the port itself.
-const moveLens = (path: Cell[], jumps: number[] = [], ports?: Puzzle['ports'], stay: number[] = []) =>
-  path.slice(1).flatMap((p, i) => (jumps.includes(i + 1) ? [] : [moveLen((!stay.includes(i) && partner({ ports }, ...path[i])) || path[i], p)]));
+const laneMoves = (path: Cell[], jumps: number[] = [], ports?: Puzzle['ports'], stay: number[] = []) =>
+  path.slice(1).flatMap((p, i): [Cell, Cell][] => (jumps.includes(i + 1) ? [] : [[(!stay.includes(i) && partner({ ports }, ...path[i])) || path[i], p]]));
 
 // How many uploaded targets cover each buffer slot.
 // shortcut: counts each target's first occurrence only; repeats in one buffer are rare.
@@ -541,7 +546,7 @@ const windowOf = (buf: string[], t: string[]) => {
 
 function facts({ buf, path, targets, l, n, jumps, ports, stay, mask }: MatrixCtx): Facts {
   const done = targets.filter((t) => contains(buf, t));
-  const moves = moveLens(path, jumps, ports, stay);
+  const lanes = laneMoves(path, jumps, ports, stay), moves = lanes.map(([a, b]) => moveLen(a, b));
   const keys = path.map((p) => p[0] + ',' + p[1]);
   const wins = done.map((t) => windowOf(buf, t)), cover = coverage(buf, done);
   return {
@@ -552,7 +557,7 @@ function facts({ buf, path, targets, l, n, jumps, ports, stay, mask }: MatrixCtx
     done, all: done.length === targets.length, shared: cover.filter((k) => k >= 2).length,
     lone: wins.filter((w) => w.every((i) => cover[i] === 1)).length,
     empty: l - buf.length, slots: l, light: buf.length <= Math.ceil(l / 2),
-    moves, edgeJumps: moves.filter((d) => d === n - 1).length, corner: isCorner(path[0], n, mask) || isCorner(path[path.length - 1], n, mask),
+    moves, edgeJumps: lanes.filter(([a, b]) => endToEnd(a, b, n, mask)).length, corner: isCorner(path[0], n, mask) || isCorner(path[path.length - 1], n, mask),
     start: path[0]?.[1],
     loop: path.length > 1 && (path[0][0] === path[path.length - 1][0] || path[0][1] === path[path.length - 1][1]),
     travelled: moves.reduce((a, d) => a + d, 0),
@@ -928,6 +933,8 @@ export const rewardPatch = (s: RunState): [PayloadId, number] => {
   return [id, rng(hashStr(s.seed + '/patch/' + s.matrix))() < BOUNTY_PATCH_ODDS ? 3 : 2];
 };
 export const rewardText = (s: RunState, id: RewardId) => {
+  const fam = entryOf(s).family; // a fixed family may have no legendary (left)
+  if (id === 'legend' && !(Object.keys(DAEMONS) as DaemonId[]).some((d) => rarityOf(d) === 'legendary' && !s.daemons.includes(d) && (!fam || DAEMONS[d].family === fam))) return 'the rarest daemons left in the next offer';
   if (id !== 'patch') return REWARDS[id];
   const [p, n] = rewardPatch(s);
   return '+' + n + ' Lv to your most played payload (' + payFile(p) + ')';
@@ -943,7 +950,7 @@ function payReward(s: RunState, why: string, id: RewardId): RewardId {
   const note = (text: string) => s.earned.push([why + ' · ' + text, 0]);
   if (id === 'stack' && !streaks.length) id = 'cash';
   if (id === 'rerolls') { s.freeRerolls = (s.freeRerolls ?? 0) + BOUNTY_REROLLS; note(REWARDS.rerolls); }
-  else if (id === 'legend') { s.legendOffer = true; note(REWARDS.legend); }
+  else if (id === 'legend') { s.legendOffer = true; note(rewardText(s, id)); }
   else if (id === 'double') { s.charges = (s.charges ?? 0) + 1; note(REWARDS.double); }
   else if (id === 'stack') { for (const d of streaks) s.stacks[d] = (s.stacks[d] ?? 0) + BOUNTY_STACKS; note(REWARDS.stack); }
   else if (id === 'patch') { const [p, n] = rewardPatch(s); note(rewardText(s, id)); (s.payLevels ??= {})[p] = payBase(s, p) + n; }
@@ -977,40 +984,17 @@ export function globTarget(seed: number, targets: string[][]): void {
   t[Math.floor(r() * t.length)] = WILD;
 }
 
-// Four daemons (an entry may set its own number) the run doesn't own yet, the same for a given run seed and section.
 // Seed key of a visit between rooms; iterations after the first get their own offers and shelves.
 const visit = (s: RunState) => s.section + (s.loop ? '.' + s.loop : '');
 
 // With every slot full the offer still comes; taking one swaps out an installed daemon.
-// The legend reward led the offer only when a rare or legendary was left to lead with.
-export const leadsBonus = (s: RunState, offer: DaemonId[]) => !!s.legendOffer && !!offer[0] && rarityOf(offer[0]) !== 'common';
-
-export function offerDaemons(s: RunState): DaemonId[] {
-  const r = rng(hashStr(s.seed + '/offer/' + visit(s)));
-  const fam = entryOf(s).family, size = entryOf(s).offer ?? 4;
-  const free = (Object.keys(DAEMONS) as DaemonId[]).filter((id) => !s.daemons.includes(id) && (!fam || DAEMONS[id].family === fam));
-  const pool = shuffled(free.filter((id) => !s.lastOffer?.includes(id)), r);
-  // A fixed family can run short: refill with what the last offer showed.
-  if (fam && pool.length < size) pool.push(...shuffled(free.filter((id) => s.lastOffer?.includes(id)), r));
-  const out: DaemonId[] = [];
-  const lead = s.legendOffer && (pool.find((id) => rarityOf(id) === 'legendary') ?? pool.find((id) => rarityOf(id) === 'rare'));
-  if (lead) out.push(lead);
-  // Each slot rolls a rarity, then takes the first unpicked daemon of it; an empty rarity falls back to any.
-  while (out.length < size && out.length < pool.length) {
-    const x = r(), tier: Rarity = x < RARITY.legendary ? 'legendary' : x < RARITY.legendary + RARITY.rare ? 'rare' : 'common';
-    const left = pool.filter((id) => !out.includes(id));
-    out.push(left.find((id) => rarityOf(id) === tier) ?? left[0]);
-  }
-  return out;
-}
-
 // Daemon packs (docs/DESIGN.md "Paczki daemonów"): the offer is two sealed packs to choose from, each one family, two families or a mix,
 // sometimes guaranteeing a rare or a legendary. A fixed-family entry gets a single pack; the legendary bonus is one pack of two legendaries.
 export type PackKind = 'one' | 'duo' | 'mix' | 'legend2';
 export type DaemonPack = { kind: PackKind; fams: Family[]; tier?: 'rare' | 'legendary'; cards: DaemonId[] };
-export const PACK_TIER = { rare: 0.15, legendary: 0.04 };
+export const PACK_TIER = { rare: 0.15, legendary: 0.04 }; // chance a pack is labelled RARE+ / LEGENDARY+
 export const PACK_SIZE = 3, PACK_MEGA = 0.1; // now and then a mega pack holds 4
-export const PACK_KIND = { mix: 0.5, duo: 0.35 }; // the rest (15%) is a single family // chance a pack is labelled RARE+ / LEGENDARY+
+export const PACK_KIND = { mix: 0.5, duo: 0.35 }; // the rest (15%) is a single family
 const FAMILIES: Family[] = ['Splicer', 'Ghost', 'Runner', 'Cron', 'Botnet', 'Root'];
 const RANK: Record<Rarity, number> = { common: 0, rare: 1, legendary: 2 };
 // The label's tier is guaranteed (falling back to the next rarity down when the pack's pool has none); the other cards roll as usual.
@@ -1033,16 +1017,16 @@ export function offerPacks(s: RunState): DaemonPack[] {
   const r = rng(hashStr(s.seed + '/packs/' + visit(s)));
   const fam = entryOf(s).family, size = PACK_SIZE;
   const left = (f: Family) => (Object.keys(DAEMONS) as DaemonId[]).some((id) => DAEMONS[id].family === f && !s.daemons.includes(id));
+  // The label promises only what the pack really holds (a pool with no legendary left falls back to rare).
+  const label = (cards: DaemonId[], tier: DaemonPack['tier']): DaemonPack['tier'] =>
+    tier && cards.some((id) => rarityOf(id) === tier) ? tier : tier && cards.some((id) => rarityOf(id) === 'rare') ? 'rare' : undefined;
   if (s.legendOffer) { // bonus: two legendaries to choose from (rares when legendaries run out)
     const cards: DaemonId[] = [];
     const pool = shuffled((Object.keys(DAEMONS) as DaemonId[]).filter((id) => !s.daemons.includes(id) && (!fam || DAEMONS[id].family === fam)), r);
     for (const t of ['legendary', 'rare', 'common'] as Rarity[]) for (const id of pool) if (cards.length < 2 && rarityOf(id) === t) cards.push(id);
-    if (cards.length) return [{ kind: 'legend2', fams: [...new Set(cards.map((id) => DAEMONS[id].family))], tier: 'legendary', cards: cards.sort((a, b) => RANK[rarityOf(a)] - RANK[rarityOf(b)]) }];
+    if (cards.length) return [{ kind: 'legend2', fams: [...new Set(cards.map((id) => DAEMONS[id].family))], tier: label(cards, 'legendary'), cards: cards.sort((a, b) => RANK[rarityOf(a)] - RANK[rarityOf(b)]) }];
   }
   const tierRoll = (): DaemonPack['tier'] => { const x = r(); return x < PACK_TIER.legendary ? 'legendary' : x < PACK_TIER.legendary + PACK_TIER.rare ? 'rare' : undefined; };
-  // The label promises only what the pack really holds (a pool with no legendary left falls back to rare).
-  const label = (cards: DaemonId[], tier: DaemonPack['tier']): DaemonPack['tier'] =>
-    tier && cards.some((id) => rarityOf(id) === tier) ? tier : tier && cards.some((id) => rarityOf(id) === 'rare') ? 'rare' : undefined;
   if (fam) { const tier = tierRoll(), cards = fillPack(s, [fam], size, tier, [], r); return cards.length ? [{ kind: 'one', fams: [fam], tier: label(cards, tier), cards }] : []; }
   const out: DaemonPack[] = [], fams = FAMILIES.filter(left);
   const avail = (pick: Family[]) => (Object.keys(DAEMONS) as DaemonId[]).filter((id) => pick.includes(DAEMONS[id].family) && !s.daemons.includes(id) && !out.some((p) => p.cards.includes(id))).length;
@@ -1075,13 +1059,13 @@ export function movePreview(path: Cell[], cell: Cell, n: number, daemons: Daemon
   const out: Preview[] = [];
   const from = (c: Cell, i: number) => (!stay.includes(i) && partner({ ports }, ...c)) || c;
   const prev = path[path.length - 1], before = path[path.length - 2];
-  const moves = moveLens(path, jumps, ports, stay);
+  const lanes = laneMoves(path, jumps, ports, stay), moves = lanes.map(([a, b]) => moveLen(a, b));
   const num = (x: number) => (x ? String(x) : undefined);
   if (daemons.includes('corner') && isCorner(cell, n, mask) && !isCorner(path[0], n, mask)) {
     out.push({ id: 'corner', name: path.length ? 'corner' : 'corner start', add: '×1.5', kind: 'boost', ...(path.length ? { note: 'if the path ends here' } : {}) });
   }
-  if (prev && daemons.includes('longjump') && moveLen(from(prev, path.length - 1), cell) === n - 1) {
-    out.push({ id: 'longjump', name: 'long jump', now: num(LONGJUMP_DATA * moves.filter((d) => d === n - 1).length), add: '+' + LONGJUMP_DATA, kind: 'data' });
+  if (prev && daemons.includes('longjump') && endToEnd(from(prev, path.length - 1), cell, n, mask)) {
+    out.push({ id: 'longjump', name: 'long jump', now: num(LONGJUMP_DATA * lanes.filter(([a, b]) => endToEnd(a, b, n, mask)).length), add: '+' + LONGJUMP_DATA, kind: 'data' });
   }
   if (before && daemons.includes('zigzag') && moveLen(from(prev, path.length - 1), cell) > moveLen(from(before, path.length - 2), prev)) {
     out.push({ id: 'zigzag', name: 'zigzag', now: num(0.5 * moves.filter((d, i) => i > 0 && d > moves[i - 1]).length), add: '+0.5 boost', kind: 'boost' });
@@ -1277,12 +1261,19 @@ export function buySlot(s: RunState): boolean {
 
 export const canSell = (s: RunState, id: ItemId) => { const n = entryOf(s).noSell; return n !== true && ![id, ...olderVersions(id)].some((x) => n?.includes(x)); };
 
+// A daemon that leaves takes its stack with it, the Painter its paint too.
+const forget = (s: RunState, id: DaemonId) => {
+  delete s.stacks[id];
+  if (id === 'painter') { delete s.paint; delete s.paintFaded; }
+};
+
 // Selling the Co-processor with every daemon slot full drops `drop`, at no cost.
 export function sell(s: RunState, id: ItemId, drop?: DaemonId): boolean {
   if (!s.items.includes(id) || !canSell(s, id)) return false;
   if (id === 'socket' && s.daemons.length > DAEMON_SLOTS) {
     if (!drop || !s.daemons.includes(drop)) return false;
     s.daemons = s.daemons.filter((d) => d !== drop);
+    forget(s, drop);
   }
   const paid = sellFor(s, id);
   s.credits += paid;
@@ -1301,6 +1292,7 @@ export function swapDaemon(s: RunState, out: DaemonId, id: DaemonId): boolean {
   if (s.credits < cost || i < 0) return false;
   s.credits -= cost;
   s.daemons[i] = id;
+  forget(s, out);
   logEvent(s, 'offer · swapped ' + dmnFile(out) + ' for ' + dmnFile(id) + ' −$' + cost);
   return true;
 }
@@ -1454,7 +1446,8 @@ export const planBuf = (p: Puzzle) => (p.path ?? []).map(([r, c], t) => (p.belt?
 // Rows the solution uses come first; a row it never uses always fits.
 function addBelt(seed: number, p: Puzzle): Puzzle {
   const r = rng(hashStr(seed + '/belt')), path = p.path ?? [];
-  const rows = p.grid.map((_, i) => i).filter((i) => i > 0 && p.grid[i].some((v) => v !== BLOCK)).sort(() => r() - 0.5);
+  const rows = p.grid.map((_, i) => i).filter((i) => i > 0 && p.grid[i].some((v) => v !== BLOCK));
+  coinSort(rows, r);
   const onPath = new Set(path.map(([i]) => i));
   for (const row of [...rows.filter((i) => onPath.has(i)), ...rows.filter((i) => !onPath.has(i))]) {
     const base = [...p.grid[row]], set = new Map<number, string>();

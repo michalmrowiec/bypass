@@ -31,6 +31,14 @@ describe('cell rules', () => {
     expect(cellView(b, 3, 3).hidden).toBe(true);
   });
 
+  it('a shaped board hides only the cells its mask cuts away, ICE ## cells stay on show', () => {
+    const g = grid();
+    g[1][1] = g[4][4] = BLOCK;
+    const b = board({}, { puzzle: { grid: g, targets: [['A', 'B']], l: 4, mask: ['.....', '.....', '.....', '.....', '....#'] } });
+    expect(cellView(b, 1, 1).cls).toContain('ice');
+    expect(cellView(b, 4, 4).cls).toContain('void');
+  });
+
   it('side door opens every edge before the first pick', () => {
     const b = board({ items: ['sidedoor'] });
     expect([canPick(b, 4, 0), canPick(b, 2, 4), canPick(b, 2, 2)]).toEqual([true, true, false]);
@@ -38,7 +46,7 @@ describe('cell rules', () => {
 
   it('side door on a long 8×4 board opens its real right edge and goes on along that row', () => {
     const g = Array.from({ length: 8 }, (_, r) => Array.from({ length: 8 }, (_, c) => (c < 4 ? 'C' + r + c : BLOCK)));
-    const b = board({ items: ['sidedoor'] }, { puzzle: { grid: g, targets: [['C03']], l: 4, shape: true, mask: Array(8).fill('....####') } });
+    const b = board({ items: ['sidedoor'] }, { puzzle: { grid: g, targets: [['C03']], l: 4, mask: Array(8).fill('....####') } });
     expect([canPick(b, 3, 3), canPick(b, 3, 2), canPick(b, 7, 2)]).toEqual([true, false, true]);
     applyPick(b, 3, 3);
     expect([b.run.axis, b.run.idx]).toEqual(['row', 3]);
@@ -48,7 +56,7 @@ describe('cell rules', () => {
     const mask = ['......', '......', '......', '...###', '...###', '...###'];
     const ell = (over: Partial<Board['puzzle']> = {}) => {
       const g = mask.map((row, r) => [...row].map((m, c) => (m === '#' ? BLOCK : 'C' + r + c)));
-      return board({ items: ['sidedoor'], daemons: ['corner'] }, { puzzle: { grid: g, targets: [['C03']], l: 4, shape: true, mask, ...over } });
+      return board({ items: ['sidedoor'], daemons: ['corner'] }, { puzzle: { grid: g, targets: [['C03']], l: 4, mask, ...over } });
     };
     const open = (b: Board) => mask.map((row, r) => [...row].map((_, c) => (canPick(b, r, c) ? 'x' : '.')).join(''));
 
