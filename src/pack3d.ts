@@ -303,7 +303,7 @@ export async function mountPack3d(host: HTMLElement, view: PackView, opts: PackO
       if (flip && c.rar !== 'common') { d.style.animationDelay = c.rar === 'rare' ? '-.24s' : '-.63s'; d.classList.add('reveal'); } // revealR/revealL from their first flash
     }, flip ? 200 : 0);
   }
-  const finish = () => { if (state === 'done') return; state = 'done'; opts.log('<b>' + cards.length + '</b> daemons · choose one'); opts.onDone?.(); };
+  const finish = () => { if (state === 'done') return; state = 'done'; R3.domElement.removeAttribute('role'); R3.domElement.removeAttribute('aria-label'); R3.domElement.tabIndex = -1; opts.log('<b>' + cards.length + '</b> daemons · choose one'); opts.onDone?.(); };
   const settle = () => { // Skip, or reduced motion: every card straight to its 2D place
     pk.g.visible = false; cards.forEach((c) => { c.phase = 'done'; if (!c.dom) toDom(c, false); }); finish();
   };
@@ -318,7 +318,11 @@ export async function mountPack3d(host: HTMLElement, view: PackView, opts: PackO
     opts.log('$ tar -xzf <b>' + view.name + '</b> · breaking the seal…');
     if (!opts.animate) settle();
   };
-  R3.domElement.addEventListener('click', () => (state === 'sealed' ? opts.onPick() : state === 'opening' ? settle() : 0));
+  const cv = R3.domElement, press = () => (state === 'sealed' ? opts.onPick() : state === 'opening' ? settle() : 0);
+  cv.addEventListener('click', press);
+  // Keyboard: the sealed case is a button, and while it opens the same key skips the animation.
+  cv.tabIndex = 0; cv.setAttribute('role', 'button'); cv.setAttribute('aria-label', 'Open ' + view.name + ', ' + view.sub + (v.tier ? ', ' + (view.emblem || v.tier + ' guaranteed') : ''));
+  cv.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); if (!e.repeat) press(); } });
   R3.domElement.addEventListener('pointermove', (e) => {
     const r = R3.domElement.getBoundingClientRect(); tx = clamp((e.clientX - r.left) / r.width) * 2 - 1; ty = clamp((e.clientY - r.top) / r.height) * 2 - 1; lastMove = performance.now();
     R3.domElement.style.cursor = state === 'sealed' ? 'pointer' : '';

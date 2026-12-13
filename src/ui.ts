@@ -1262,7 +1262,7 @@ function showOffer() {
   $('offerCatalog').onclick = () => showCatalog(showOffer);
   $('viewMatrix').onclick = () => peek(true);
   $('skipDaemon').onclick = () => { note('offer · skipped'); showShop(); };
-  const choose = (i: number) => { R.packPick = i; note('offer · opened ' + packName(packs[i])); };
+  const choose = (i: number) => { R.packPick = i; note('offer · opened ' + packName(packs[i])); checkpoint('offer'); }; // saved at once: a reload must not reseal the packs
   if (pick !== undefined) {
     $('offerList').querySelectorAll<HTMLElement>('.dcard').forEach((b, i) => { b.onclick = () => take(i); });
     tilt($('modalBox'));
