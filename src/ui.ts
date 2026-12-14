@@ -1623,19 +1623,18 @@ function showMap(co: Company, seed: number, back: Mode) {
 const roomSize = (z: Size) => rowsOf(z) + '×' + colsOf(z) + (z.ports ? (z.solo ? ' ⇄' : ' ⇄ ' + z.n + '×' + z.n) : '');
 
 let runMode: 'rootkit' | undefined; // the mode picked for the next run
-const modesOpen = () => ROOTKIT_NEEDS.some((id) => breached().includes(id));
-// After the first breached company the run starts with a choice of mode.
+// Every run starts with a choice of mode; Rootkit shows as locked until all five companies are breached.
 function pickMode(seed: number, back: Mode) {
   runMode = undefined;
-  if (!modesOpen()) return showCompanies(seed, back);
   R = newRunState(seed);
   dealMatrix();
   const got = ROOTKIT_NEEDS.filter((id) => breached().includes(id)), n = got.length, all = ROOTKIT_NEEDS.length;
-  showResult(true, "<h2>Choose a mode</h2><div class='modes'>"
+  const next = ROOTKIT_NEEDS.find((id) => !got.includes(id)); // later companies stay secret, as in the carousel
+  showResult(true, "<h2>Choose a mode</h2><div class='runModes'>"
     + "<button class='mode' id='modeContract'><b>Contract</b><span>Breach companies room by room. Each one opens the next, each win opens a harder entry.</span></button>"
     + (n === all ? "<button class='mode' id='modeRootkit'><b>Rootkit</b><span>The same companies, with your own server in the rack. Build a service from blocks and it runs on every matrix.</span></button>"
-      : "<div class='mode locked' tabindex='0' role='group' aria-label='Rootkit, locked: " + n + ' of ' + all + " companies breached'><b>rootkit.pkg</b><span>installing…</span><span class='inst'><i>" + '■'.repeat(n) + '</i>' + '□'.repeat(all - n)
-        + ' ' + Math.round((n / all) * 100) + '% · ' + n + '/' + all + " payloads</span><span class='meta'>" + ROOTKIT_NEEDS.map((id) => (got.includes(id) ? "<em class='ok'>✓ " + id + '</em>' : id)).join(' · ') + '</span></div>')
+      : "<div class='mode locked' tabindex='0' role='group' aria-label='Rootkit, locked: " + n + ' of ' + all + " companies breached'><b>rootkit.pkg</b><span>Locked. Breach all five companies to install the second mode: your own server, running programs you build from blocks.</span><span class='inst'><i>" + '■'.repeat(n) + '</i>' + '□'.repeat(all - n)
+        + ' ' + Math.round((n / all) * 100) + '% · ' + n + '/' + all + " payloads</span><span class='meta'>" + ROOTKIT_NEEDS.map((id) => (got.includes(id) ? "<em class='ok'>✓ " + id + '</em>' : id === next ? id : '???')).join(' · ') + '</span></div>')
     + "</div><div class='row'><button class='btn' id='closeModes'>Close</button></div>");
   const close = () => setMode(back === 'run' ? 'daily' : back);
   $('closeModes').onclick = close;
@@ -1683,14 +1682,14 @@ function showCompanies(seed: number, back: Mode) {
     + order.map((c) => (c >= 0 ? firmCard(shown(c), c) : isOpen(real - 1) ? soonCard() : firmCard(undefined, real))).join('')
     + "<button class='cnav prev' id='cPrev' aria-label='Previous company'>‹</button><button class='cnav next' id='cNext' aria-label='Next company'>›</button></div>"
     + "<div class='row'>" + (import.meta.env.DEV ? "<button class='btn devbtn' id='devUnlock'>dev · " + (breached().length ? 'lock all' : 'unlock all') + '</button>' : '')
-    + "<button class='btn' id='briefing'><span class='ibadge' aria-hidden='true'>i</span>Briefing</button><button class='btn' id='closeFirms'>" + (modesOpen() ? '‹ Modes' : 'Close') + "</button><button class='btn go' id='startFirm'>Start contract ›</button></div>");
+    + "<button class='btn' id='briefing'><span class='ibadge' aria-hidden='true'>i</span>Briefing</button><button class='btn' id='closeFirms'>‹ Modes</button><button class='btn go' id='startFirm'>Start contract ›</button></div>");
   document.getElementById('devUnlock')?.addEventListener('click', () => {
     const lock = breached().length > 0;
     setBreached(lock ? [] : COMPANIES.map((c) => c.id));
     setWins(lock ? {} : Object.fromEntries(COMPANIES.map((c) => [c.id, 2])));
     showCompanies(seed, back);
   });
-  const close = () => (modesOpen() ? pickMode(seed, back) : setMode(back === 'run' ? 'daily' : back));
+  const close = () => pickMode(seed, back);
   $('closeFirms').onclick = close;
   $('briefing').onclick = () => showBriefing(seed, back);
   const cards = [...$('modalBox').querySelectorAll<HTMLElement>('.fcard')];

@@ -4,7 +4,7 @@
 
 ## 1. Tryby
 - `0:daily` (ta sama plansza dla wszystkich w danym dniu, 3 próby zapisane w `bypass:tries`, więc odświeżenie strony ich nie oddaje), `1:training` (5×5 / 6×6 / 7×7) i `2:sprint` (3 / 5 macierzy na czas). Stare tryby, nie ruszamy.
-- `3:run` to tryb roguelike opisany niżej (**Contract**). Po zhakowaniu 5 firm otwiera się obok drugi tryb runu, **Rootkit** (sekcja 12); wcześniej, od pierwszej zhakowanej firmy, widać go jako pasek postępu `rootkit.pkg`.
+- `3:run` to tryb roguelike opisany niżej (**Contract**). Wejście zawsze zaczyna się od wyboru trybu: obok jest **Rootkit** (sekcja 12), zablokowany do zhakowania 5 firm i pokazany jako pasek postępu `rootkit.pkg`.
 
 ## 2. Rdzeń
 - Macierz kodów, wybór naprzemiennie wiersz / kolumna, start w górnym wierszu.
