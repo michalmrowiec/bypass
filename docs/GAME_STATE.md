@@ -203,7 +203,7 @@ Każda matryca z uploadem gra jeden payload, najwyższy pasujący z listy. Pozio
 - **Testy:** `npm test` (tylko `src/`; symulator z `.notes` trzeba wołać osobno). Przechodzą też przed każdym deployem na GitHub Pages.
 
 ## 12. Tryb Rootkit
-- Te same firmy, pokoje, ICE, daemony i itemy co w Contract, zawsze na wejściu #1. Na czas testów ekran wyboru trybu ma trzeci kafelek „Rootkit · test”, otwarty dla każdego, ze wszystkimi firmami (do usunięcia przed wydaniem). Osobne rekordy (`rootkit/<firma>`); wygrana nie odblokowuje firm ani wejść.
+- Te same firmy, pokoje, ICE, daemony i itemy co w Contract, zawsze na wejściu #1. Na czas testów ekran wyboru trybu ma trzeci kafelek „Rootkit · test”, zawsze widoczny i otwarty dla każdego, ze wszystkimi firmami (do usunięcia przed wydaniem). Osobne rekordy (`rootkit/<firma>`); wygrana nie odblokowuje firm ani wejść.
 - Run zaczyna się ze **Server blade v1** w racku. Serwera nie da się sprzedać. Ulepszenie to stały przycisk w każdym sklepie (nie trafia na półkę): v1 / v2 / v3 = 40 / 60 / 100% CPU, 2U / 2U / 3U, v2 za $5, v3 za $7. Zajmuje sloty racka, dlatego rack ma na starcie 2 sloty więcej.
 - Na serwerze działa **service**: program „gdy X, to Y” z bloczków. Układa się go przed runem i w każdym sklepie („edit service ›”), w trakcie matrycy można go tylko przeczytać (klik w serwer w racku). Service ponad CPU serwera blokuje „Start the run” i „Continue” w sklepie; z edytora do sklepu można wrócić, np. po ulepszenie serwera.
 - **Bloczki** (`BLOCKS` w `src/service.ts`, 1 punkt = 2% CPU, kolejna kopia tego samego bloczka kosztuje o połowę więcej):

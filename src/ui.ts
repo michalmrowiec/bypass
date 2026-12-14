@@ -1647,14 +1647,14 @@ function pickMode(seed: number, back: Mode) {
     + "<button class='mode' id='modeContract'><b>Contract</b><span>Breach companies room by room. Each one opens the next, each win opens a harder entry.</span></button>"
     + (n === all ? "<button class='mode' id='modeRootkit'><b>" + POLY_ICO + "Rootkit</b><span>The same companies, with your own server in the rack. Build a service from blocks and it runs on every matrix.</span></button>"
       : "<div class='mode locked' tabindex='0' role='group' aria-label='Rootkit, locked: " + n + ' of ' + all + " companies breached'><b>" + POLY_ICO + "rootkit.pkg</b><span>Locked. Breach all five companies to install the second mode: your own server, running programs you build from blocks.</span><span class='inst'><i>" + '■'.repeat(n) + '</i>' + '□'.repeat(all - n)
-        + ' ' + Math.round((n / all) * 100) + '% · ' + n + '/' + all + " payloads</span><span class='meta'>" + ROOTKIT_NEEDS.map((id) => (got.includes(id) ? "<em class='ok'>✓ " + id + '</em>' : id === next ? id : '???')).join(' · ') + '</span></div>'
-        // shortcut: open to everyone while the mode is being tested, remove this tile before the release
-        + "<button class='mode' id='modeRootkit'><b>" + POLY_ICO + "Rootkit · test</b><span>Open early for testing, with every company unlocked. Needs no breaches and unlocks nothing.</span></button>")
+        + ' ' + Math.round((n / all) * 100) + '% · ' + n + '/' + all + " payloads</span><span class='meta'>" + ROOTKIT_NEEDS.map((id) => (got.includes(id) ? "<em class='ok'>✓ " + id + '</em>' : id === next ? id : '???')).join(' · ') + '</span></div>')
+    // shortcut: open to everyone while the mode is being tested, remove this tile before the release
+    + "<button class='mode' id='modeTest'><b>" + POLY_ICO + "Rootkit · test</b><span>Open early for testing, with every company unlocked. Needs no breaches and unlocks nothing.</span></button>"
     + "</div><div class='row'><button class='btn' id='closeModes'>Close</button></div>");
   const close = () => setMode(back === 'run' ? 'daily' : back);
   $('closeModes').onclick = close;
   $('modeContract').onclick = () => showCompanies(seed, back);
-  document.getElementById('modeRootkit')?.addEventListener('click', () => { runMode = 'rootkit'; showCompanies(seed, back); });
+  for (const id of ['modeRootkit', 'modeTest']) document.getElementById(id)?.addEventListener('click', () => { runMode = 'rootkit'; showCompanies(seed, back); });
   $('modal').onkeydown = (e) => { if (e.key === 'Escape') close(); };
 }
 
