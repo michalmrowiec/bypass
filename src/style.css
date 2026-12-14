@@ -1094,10 +1094,11 @@ details ol{padding-left:20px;margin:12px 0 0;display:flex;flex-direction:column;
 .runModes{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px}
 .mode{display:flex;flex-direction:column;gap:8px;padding:16px;font:inherit;text-align:left;color:var(--muted);border:1px solid var(--mint-dim);background:var(--bg)}
 button.mode{cursor:var(--hit)}
-.mode b{font-size:17px;color:var(--mint)}
+.mode b{display:flex;align-items:center;gap:8px;font-size:17px;color:var(--mint)}
 button.mode:is(:hover,:focus-visible){border-color:var(--mint);background:var(--mint-faint)}
 .mode.locked{border:1px dashed var(--line)}
 .mode.locked b{color:var(--ink)}
+.mode .rrico{width:20px;height:20px}
 .mode .inst{color:var(--ink);white-space:nowrap}
 .mode .inst i{font-style:normal;color:var(--mint)}
 .mode .ok{font-style:normal;color:var(--done)}

@@ -1369,6 +1369,7 @@ const lockTag = (id: ItemId, html: string) => (id === R.kept || (R.hold && id !=
 const btnIco = (d: string) => "<svg class='rrico' viewBox='0 0 24 24' aria-hidden='true'><path d='" + d + "'/></svg>";
 const REROLL_ICO = btnIco('M20 12a8 8 0 1 1-2.3-5.6M20 4v5h-5');
 const FLOW_ICO = btnIco('M3 3h7v6H3zM14 15h7v6h-7zM6.5 9v9H14'); // a flowchart: the service
+const POLY_ICO = btnIco('M2 16h5v5H2zM8 5h5v5H8zM17 14h5v5h-5zM6 16l3.5-6M13 9l4.5 5'); // nodes on a line: the Rootkit mode
 const SERVER_ICO = btnIco('M2 4h11v6H2zM2 14h11v6H2zM19 20V5M16 8l3-3 3 3'); // a server and an arrow up
 const SLOT_ICO = btnIco('M4 4v16M20 4v16M12 8v8M8 12h8'); // rack rails, a plus in the bay
 // patch.zip in the shop: a sealed archive; bought, it unzips and its payload patches decrypt, then one is kept.
@@ -1641,8 +1642,8 @@ function pickMode(seed: number, back: Mode) {
   const next = ROOTKIT_NEEDS.find((id) => !got.includes(id)); // later companies stay secret, as in the carousel
   showResult(true, "<h2>Choose a mode</h2><div class='runModes'>"
     + "<button class='mode' id='modeContract'><b>Contract</b><span>Breach companies room by room. Each one opens the next, each win opens a harder entry.</span></button>"
-    + (n === all ? "<button class='mode' id='modeRootkit'><b>Rootkit</b><span>The same companies, with your own server in the rack. Build a service from blocks and it runs on every matrix.</span></button>"
-      : "<div class='mode locked' tabindex='0' role='group' aria-label='Rootkit, locked: " + n + ' of ' + all + " companies breached'><b>rootkit.pkg</b><span>Locked. Breach all five companies to install the second mode: your own server, running programs you build from blocks.</span><span class='inst'><i>" + '■'.repeat(n) + '</i>' + '□'.repeat(all - n)
+    + (n === all ? "<button class='mode' id='modeRootkit'><b>" + POLY_ICO + "Rootkit</b><span>The same companies, with your own server in the rack. Build a service from blocks and it runs on every matrix.</span></button>"
+      : "<div class='mode locked' tabindex='0' role='group' aria-label='Rootkit, locked: " + n + ' of ' + all + " companies breached'><b>" + POLY_ICO + "rootkit.pkg</b><span>Locked. Breach all five companies to install the second mode: your own server, running programs you build from blocks.</span><span class='inst'><i>" + '■'.repeat(n) + '</i>' + '□'.repeat(all - n)
         + ' ' + Math.round((n / all) * 100) + '% · ' + n + '/' + all + " payloads</span><span class='meta'>" + ROOTKIT_NEEDS.map((id) => (got.includes(id) ? "<em class='ok'>✓ " + id + '</em>' : id === next ? id : '???')).join(' · ') + '</span></div>')
     + "</div><div class='row'><button class='btn' id='closeModes'>Close</button></div>");
   const close = () => setMode(back === 'run' ? 'daily' : back);
