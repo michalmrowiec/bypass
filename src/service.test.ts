@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BLOCKS, EXAMPLES, cleanService, compileRules, cpuOf, fire, keptOf, mkBlock, mkStack, newSvcState, numberCounters, reaches, why, type BlockType, type Ev, type Service, type SvcCtx } from './service';
+import { BLOCKS, EXAMPLES, cleanService, compileRules, cpuOf, fire, keptOf, mkBlock, mkStack, newSvcState, numberCounters, reaches, versionOf, why, type BlockType, type Ev, type Service, type SvcCtx } from './service';
 
 const CODES = ['4B', '7F', 'C9', '1D', 'E5'];
 const X: SvcCtx = { code: '4B', len: 1, empty: 3, up: 0 };
@@ -51,13 +51,6 @@ describe('service engine', () => {
     expect(play(svc, [['upload']])).toMatchObject({ data: 10, boost: 0.1 });
   });
 
-  it('"only every" counts through the room', () => {
-    const svc = svcOf([st(['on_up'], ['every', { n: '3' }], ['data'])]);
-    const a = play(svc, [['upload'], ['upload']]);
-    expect(a.data).toBe(0);
-    expect(play(svc, [['upload']], 100, newSvcState(keptOf(svc, a))).data).toBe(5);
-  });
-
   it('a counter lasts a matrix, a safe lasts the room; taking empties the counter', () => {
     const svc = EXAMPLES.relay();
     const [count, safe] = [svc.stacks[0].b[2].id, svc.stacks[1].b[1].id];
@@ -83,9 +76,9 @@ describe('service engine', () => {
     expect(play(svc, [['all']], 100, newSvcState(keptOf(svc, a))).boost).toBe(0.2);
   });
 
-  it('clean: next-cell moves count double and pay at 5+', () => {
+  it('clean: next-cell moves count double and pay at the end', () => {
     const svc = EXAMPLES.clean();
-    expect(play(svc, [['pick'], ['pick'], ['end']]).data).toBe(0);
+    expect(play(svc, [['pick'], ['pick', { len: 2 }], ['end']]).data).toBe(4);
     expect(play(svc, [['pick'], ['pick'], ['pick'], ['end']]).data).toBe(12);
   });
 
@@ -112,8 +105,9 @@ describe('service CPU', () => {
     expect(s).toMatchObject({ data: 0, boost: 0 });
     expect(s.lines).toEqual([{ text: expect.stringContaining('CPU 20% / 10%'), dim: true }]);
   });
-  it('every example fits server v1', () => {
+  it('every example fits server v1, and runs on the versions it says', () => {
     for (const make of Object.values(EXAMPLES)) expect(cpuOf(make())).toBeLessThanOrEqual(40);
+    expect(Object.entries(EXAMPLES).map(([k, make]) => k + versionOf(make()))).toEqual(['uploads1', 'bank2', 'clean1', 'relay2', 'overrun3']);
   });
 });
 
@@ -126,8 +120,7 @@ describe('service rules', () => {
   });
   const list = (...b: B[]) => b.map(([t, p]) => mkBlock(t, p));
   it('rejects what cannot work, with a reason', () => {
-    expect(why(list(['on_pick'], ['data']))).toMatch('condition first');
-    expect(why(list(['on_pick'], ['if_code'], ['data']))).toBeNull();
+    expect(why(list(['on_pick'], ['data']))).toBeNull();
     expect(why(list(['on_up'], ['goon']))).toMatch('only works under');
     expect(why(list(['on_all'], ['goon']))).toBeNull();
     expect(why(list(['on_all'], ['amp'], ['goon']))).toMatch('cannot be doubled');
@@ -166,6 +159,12 @@ describe('a saved service', () => {
     expect(out.stacks[0].b.map((b) => b.t)).toEqual(['on_pick', 'if_len', 'add']);
     expect(out.stacks[0].b[1].p.n).not.toContain('<');
     expect(out.links).toEqual(svc.links);
+  });
+  it('keeps only the blocks its server unlocked', () => {
+    const ts = (v: number) => cleanService(EXAMPLES.overrun(), CODES, v).stacks.map((s) => s.b.map((b) => b.t).join(' '));
+    expect(ts(3)).toEqual(['on_all goon', 'on_pick if_up add', 'on_end use']);
+    expect(ts(2)).toEqual(['on_all', 'on_pick if_up add', 'on_end use']);
+    expect(ts(1)).toEqual(['on_all', 'on_pick if_up add', 'on_end']);
   });
   it('survives junk', () => {
     for (const junk of [undefined, null, 5, 'x', {}, { stacks: 3 }, { stacks: [null, { b: 1 }], links: [1, ['a']] }]) expect(cleanService(junk, CODES)).toEqual({ stacks: [], links: [] });

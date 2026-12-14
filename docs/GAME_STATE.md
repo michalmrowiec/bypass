@@ -204,15 +204,16 @@ Każda matryca z uploadem gra jeden payload, najwyższy pasujący z listy. Pozio
 
 ## 12. Tryb Rootkit
 - Te same firmy, pokoje, ICE, daemony i itemy co w Contract, zawsze na wejściu #1. Osobne rekordy (`rootkit/<firma>`); wygrana nie odblokowuje firm ani wejść.
-- Run zaczyna się ze **Server blade v1** w racku. Serwera nie da się sprzedać, ulepszenia są w sklepie: v1 / v2 / v3 = 40 / 60 / 100% CPU, 2U / 2U / 3U, v2 za $5, v3 za $7. Zajmuje sloty racka, dlatego rack ma na starcie 2 sloty więcej.
+- Run zaczyna się ze **Server blade v1** w racku. Serwera nie da się sprzedać. Ulepszenie to stały przycisk w każdym sklepie (nie trafia na półkę): v1 / v2 / v3 = 40 / 60 / 100% CPU, 2U / 2U / 3U, v2 za $5, v3 za $7. Zajmuje sloty racka, dlatego rack ma na starcie 2 sloty więcej.
 - Na serwerze działa **service**: program „gdy X, to Y” z bloczków. Układa się go przed runem i w każdym sklepie („edit service ›”), w trakcie matrycy można go tylko przeczytać (klik w serwer w racku).
-- **Bloczki** (`BLOCKS` w `src/service.ts`, wszystkie dostępne od początku, 1 punkt = 2% CPU, kolejna kopia tego samego bloczka kosztuje o połowę więcej):
+- **Bloczki** (`BLOCKS` w `src/service.ts`, 1 punkt = 2% CPU, kolejna kopia tego samego bloczka kosztuje o połowę więcej):
   - haki: start matrycy, wybór pola, upload targetu, komplet targetów, Disconnect, koniec matrycy;
-  - warunki: kod, długość ruchu, liczba uploadów, puste sloty bufora, „co n-ty raz”, wartość licznika;
+  - warunki: kod, długość ruchu, liczba uploadów, puste sloty bufora, wartość licznika (**v2**);
   - akcje: +5 data, +0,1 boost; „double the next block”;
-  - liczniki R1, R2… (numery zawsze bez luk): `add … to this counter` (dodaje przy każdym uruchomieniu, od 0 w każdej matrycy), sejf (na pokój), +0,05 boost albo +2 data za punkt podłączonego licznika;
-  - zasada „matrix won't end: keep picking”: po komplecie gra się dalej, do pełnego bufora, braku ruchu albo Disconnect (dla daemonów to zwykły koniec, nie Disconnect).
-- Pod hakiem „when you pick a cell” najpierw musi stać warunek. Każdy efekt odpala się najwyżej 5 razy na matrycę; liczniki i sejfy bez limitu.
+  - liczniki R1, R2… (numery zawsze bez luk): `add … to this counter` (dodaje przy każdym uruchomieniu, od 0 w każdej matrycy), +2 data za punkt podłączonego licznika, +0,05 boost za punkt (**v2**), sejf na cały pokój (**v2**);
+  - zasada „matrix won't end: keep picking” (**v3**): po komplecie gra się dalej, do pełnego bufora, braku ruchu albo Disconnect (dla daemonów to zwykły koniec, nie Disconnect).
+- Bloczki oznaczone v2 i v3 odblokowuje ta wersja serwera; w palecie widać je od początku, z plakietką jak na itemach. v1 to proste bloczki i podstawowy licznik, v2 pełnia możliwości, v3 smaczki.
+- Każdy efekt odpala się najwyżej 5 razy na matrycę; liczniki i sejfy bez limitu.
 - Kolejność zdarzeń po wyborze: pole → upload (raz na target) → komplet → koniec. „When a matrix ends” działa tuż przed wynikiem, więc podgląd wyniku już go liczy.
 - Rewind nie cofa tego, co service już zrobił.
 - Rachunek ma wiersz `service`, konsola linie `svc›`.

@@ -1,7 +1,7 @@
 // The service editor: stacks of blocks on a canvas, wires between counters. Knows the service rules, nothing of the run.
 import './service.css';
 import {
-  BLOCKS, blocksOf, compileRules, connect, costPct, cpuOf, EXAMPLES, labelOf, limitOf, mkBlock, nid, numberCounters, optsOf, regName, sourceOf, why,
+  BLOCKS, blocksOf, compileRules, connect, costPct, cpuOf, EXAMPLES, labelOf, limitOf, mkBlock, nid, numberCounters, optsOf, regName, sourceOf, versionOf, why,
   type Block, type BlockType, type Cat, type Service, type Stack,
 } from './service';
 
@@ -14,20 +14,21 @@ const ICON: Record<Cat, string> = {
 };
 const ico = (t: BlockType) => "<svg class='ic' viewBox='0 0 16 16' aria-hidden='true'><path d='" + ICON[BLOCKS[t].c] + "'/></svg>";
 const color = (b: Block) => WIRE[((b.n ?? 1) - 1) % WIRE.length];
+const plate = (v?: number) => (v ? "<em class='vplate v" + v + "'>v" + v + '</em>' : ''); // as on the items
 const SNAP = 34, MOVED = 4; // px: how close a stack snaps on; a shorter move is a click
 
 export const editorHtml = (done: string) => "<div class='svcRoot'><header class='svcHead'><h2>rootkit</h2><span class='svcFile'>~/services/<b>night.service</b></span>"
   + "<span class='svcCpu' id='svcCpu'>CPU <span class='svcBar'><i></i><s></s></span><b></b></span><span class='svcGrow'></span>"
-  + "<select class='btn' id='svcEx' aria-label='Load an example service'><option value=''>examples…</option>" + Object.keys(EXAMPLES).map((k) => '<option>' + k + '</option>').join('') + '</select>'
+  + "<select class='btn' id='svcEx' aria-label='Load an example service'><option value=''>examples…</option>" + Object.entries(EXAMPLES).map(([k, make]) => { const v = versionOf(make()); return "<option value='" + k + "'>" + k + (v > 1 ? ' · v' + v : '') + '</option>'; }).join('') + '</select>'
   + "<button class='btn' id='svcClear'>Clear</button><button class='btn go' id='svcDone'>" + done + '</button></header>'
   + "<div class='svcApp'><aside id='svcPal' aria-label='Blocks'>" + (Object.keys(CATS) as Cat[]).map((c) => "<div class='svcGrp c-" + c + "'><h3>" + CATS[c] + '</h3>'
-    + (Object.keys(BLOCKS) as BlockType[]).filter((t) => BLOCKS[t].c === c).map((t) => "<button class='svcPi " + c + "' data-t='" + t + "'><span>" + ico(t) + labelOf(t) + '</span><i>' + (BLOCKS[t].once ? '1× · ' : '') + '<b>' + costPct(t) + '%</b></i></button>').join('') + '</div>').join('') + '</aside>'
+    + (Object.keys(BLOCKS) as BlockType[]).filter((t) => BLOCKS[t].c === c).map((t) => "<button class='svcPi " + c + "' data-t='" + t + "'><span>" + ico(t) + labelOf(t) + '</span>' + plate(BLOCKS[t].v) + '<i>' + (BLOCKS[t].once ? '1× · ' : '') + '<b>' + costPct(t) + '%</b></i></button>').join('') + '</div>').join('') + '</aside>'
   + "<section id='svcWrap' aria-label='Canvas'><div id='svcCv'><svg id='svcWires' aria-hidden='true'></svg><div id='svcSt'></div></div>"
   + "<p class='svcEmpty'>Drop a hook here, then blocks under it.<br>Or load one of the examples.</p>"
   + "<div class='svcView'><button class='btn' data-z='-1' aria-label='Zoom out'>−</button><span id='svcZoom'>100%</span><button class='btn' data-z='1' aria-label='Zoom in'>+</button><button class='btn' data-z='0'>reset view</button></div></section>"
   + "<aside id='svcSide'><section><h3>What it does</h3><p id='svcHelp' aria-live='polite'></p></section><section><h3>Compiled rules</h3><ol class='svcRules' id='svcRules'></ol></section></aside></div></div>";
 
-export interface EditorOpts { service: Service; cap: number; codes: string[]; esc: boolean; save: (s: Service) => void; done: () => void }
+export interface EditorOpts { service: Service; cap: number; ver: number; codes: string[]; esc: boolean; save: (s: Service) => void; done: () => void }
 
 export function mountEditor(dialog: HTMLElement, o: EditorOpts): void {
   dialog.classList.add('svcEd');
@@ -49,7 +50,7 @@ export function mountEditor(dialog: HTMLElement, o: EditorOpts): void {
   const placed = (t: BlockType) => (BLOCKS[t].uniq ? 0 : blocksOf(svc).filter((b) => b.t === t).length);
   const showHelp = (t: BlockType) => {
     const d = BLOCKS[t], n = placed(t);
-    say(labelOf(t), (n ? 'next copy ' + costPct(t, n) + '% CPU (the first ' + costPct(t) + '%)' : costPct(t) + '% CPU') + (d.once ? ' · once per matrix' : /act|reg/.test(d.c) && !d.write ? ' · up to ' + limitOf(t) + '× per matrix' : '') + (d.uniq ? ' · one per service' : '') + '<br>' + d.help + (d.uniq ? '' : '<br><small>Each extra copy costs half its price more.</small>'));
+    say(labelOf(t), (n ? 'next copy ' + costPct(t, n) + '% CPU (the first ' + costPct(t) + '%)' : costPct(t) + '% CPU') + (d.once ? ' · once per matrix' : /act|reg/.test(d.c) && !d.write ? ' · up to ' + limitOf(t) + '× per matrix' : '') + (d.uniq ? ' · one per service' : '') + ((d.v ?? 1) > o.ver ? ' · <b>needs Server blade v' + d.v + '</b>' : '') + '<br>' + d.help + (d.uniq ? '' : '<br><small>Each extra copy costs half its price more.</small>'));
   };
   const intro = () => say('Blocks', 'Drag a block onto the canvas, or click it to add it under the selected one. Wire a counter from its right port to a block’s left port. Click a wire to unplug it.');
 
@@ -75,8 +76,7 @@ export function mountEditor(dialog: HTMLElement, o: EditorOpts): void {
         return html;
       }).join('') + '</div>';
     }).join('');
-    const have = new Set(blocksOf(svc).map((b) => b.t));
-    pal.querySelectorAll<HTMLElement>('.svcPi').forEach((p) => { const t = p.dataset.t as BlockType; p.setAttribute('aria-disabled', String(!!BLOCKS[t].uniq && have.has(t))); const c = p.querySelector('i b')!; c.textContent = costPct(t, placed(t)) + '%'; c.classList.toggle('more', placed(t) > 0); });
+    pal.querySelectorAll<HTMLElement>('.svcPi').forEach((p) => { const t = p.dataset.t as BlockType; p.setAttribute('aria-disabled', String(!!barred(t))); const c = p.querySelector('i b')!; c.textContent = costPct(t, placed(t)) + '%'; c.classList.toggle('more', placed(t) > 0); });
     q('.svcEmpty').hidden = !!svc.stacks.length;
     q<HTMLSelectElement>('#svcEx').disabled = !!svc.stacks.length;
     q<HTMLButtonElement>('#svcClear').disabled = !svc.stacks.length;
@@ -177,11 +177,13 @@ export function mountEditor(dialog: HTMLElement, o: EditorOpts): void {
     const b = id && find(id)?.b;
     if (b) showHelp(b.t);
   }
-  const taken = (t: BlockType) => !!BLOCKS[t].uniq && blocksOf(svc).some((b) => b.t === t);
-  const tellTaken = (t: BlockType) => say(labelOf(t), 'Only one of this block fits in a service. Remove the one on the canvas first.', true);
+  // Why a palette block cannot be placed, or ''.
+  const barred = (t: BlockType) => ((BLOCKS[t].v ?? 1) > o.ver ? 'Unlocked by Server blade v' + BLOCKS[t].v + '. Buy the upgrade in the shop.'
+    : BLOCKS[t].uniq && blocksOf(svc).some((b) => b.t === t) ? 'Only one of this block fits in a service. Remove the one on the canvas first.' : '');
+  const tellBarred = (t: BlockType) => say(labelOf(t), barred(t), true);
   // A click in the palette: under the selected block when that works, else loose below everything.
   function add(t: BlockType) {
-    if (taken(t)) return tellTaken(t);
+    if (barred(t)) return tellBarred(t);
     const b = mkBlock(t, {}, o.codes), at = sel ? find(sel) : undefined, hook = !!BLOCKS[t].ev;
     const bad = at && !hook ? why([...at.s.b.slice(0, at.i + 1), b, ...at.s.b.slice(at.i + 1)]) : null;
     if (at && !hook && !bad) at.s.b.splice(at.i + 1, 0, b);
@@ -292,7 +294,7 @@ export function mountEditor(dialog: HTMLElement, o: EditorOpts): void {
           wire = { from: old[0], ...pos(e) };
         } else if (pout) wire = { from: press.id, ...pos(e) };
         render();
-      } else if (press.on === 'new' && taken(press.id as BlockType)) { tellTaken(press.id as BlockType); press = null; return; }
+      } else if (press.on === 'new' && barred(press.id as BlockType)) { tellBarred(press.id as BlockType); press = null; return; }
       else startDrag(e, press);
     }
     if (pan) { view.x = e.clientX - pan.x; view.y = e.clientY - pan.y; applyView(); return; }
@@ -365,6 +367,7 @@ export function mountEditor(dialog: HTMLElement, o: EditorOpts): void {
   }, { passive: false });
 
   const ex = q<HTMLSelectElement>('#svcEx');
+  for (const op of ex.options) op.disabled = !!op.value && versionOf(EXAMPLES[op.value as keyof typeof EXAMPLES]()) > o.ver;
   ex.onchange = () => {
     if (!ex.value || svc.stacks.length) return;
     svc = EXAMPLES[ex.value as keyof typeof EXAMPLES]();

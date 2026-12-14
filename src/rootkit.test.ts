@@ -1,7 +1,7 @@
 // Rootkit mode in the run: the service on a real board, its score, the server in the rack.
 import { describe, expect, it } from 'vitest';
 import { applyPick, dealBoard, EMPTY_CTX, emptyItems, endService, isStuck, playStep, svcAtEnd, type Board } from './matrix';
-import { buy, canSell, COMPANIES, finishMatrix, forSale, newRunState, nextSection, RACK_MAX, rackFull, scoreMatrix, slotCost, unitsOf, usedSlots, type ItemId, type MatrixCtx, type RunState } from './roguelike';
+import { buy, canSell, COMPANIES, finishMatrix, forSale, newRunState, nextSection, nextServer, RACK_MAX, rackFull, scoreMatrix, slotCost, unitsOf, usedSlots, type ItemId, type MatrixCtx, type RunState } from './roguelike';
 import { newRun } from './game';
 import { EXAMPLES, mkStack, newSvcState, numberCounters, type Service } from './service';
 
@@ -94,7 +94,7 @@ describe('service in the run', () => {
   });
 
   it('the same seed deals the same service start, restarts included', () => {
-    const s = rootkit({ service: svcOf(mkStack(0, 0, [['on_start'], ['every', { n: '2' }], ['data']])) });
+    const s = rootkit({ service: svcOf(mkStack(0, 0, [['on_start'], ['add', { v: 'empty slots' }], ['data']])) });
     expect(dealBoard(5, s).m.svc).toEqual(dealBoard(5, s).m.svc);
     expect(s.svcKept).toBeUndefined();
   });
@@ -108,9 +108,13 @@ describe('service in the run', () => {
 describe('server blade', () => {
   const servers: ItemId[] = ['server1', 'server2', 'server3'];
   it('is sold only in Rootkit, one version up at a time', () => {
-    expect(forSale(newRunState(1, 1)).filter((id) => servers.includes(id))).toEqual([]);
-    expect(forSale(rootkit()).filter((id) => servers.includes(id))).toEqual(['server2']);
-    expect(forSale(rootkit({ items: ['server2'] })).filter((id) => servers.includes(id))).toEqual(['server3']);
+    const next = (items: ItemId[]) => nextServer(rootkit({ items }));
+    expect([next(['server1']), next(['server2']), next(['server3'])]).toEqual(['server2', 'server3', undefined]);
+    const contract = { ...newRunState(1, 1), credits: 50 };
+    expect(nextServer(contract)).toBeUndefined();
+    expect(buy(contract, 'server2')).toBe(false);
+    expect(buy(rootkit({ credits: 50 }), 'server3')).toBe(false);
+    expect([...forSale(contract), ...forSale(rootkit())].filter((id) => servers.includes(id))).toEqual([]); // never on the shelf
   });
 
   it('leaves the same room for modules as Contract: 4 slots at the start, 7 with v1 and v2, 6 with v3', () => {
@@ -122,7 +126,7 @@ describe('server blade', () => {
 
   it('v3 needs one more free slot and a server cannot be sold', () => {
     const four: ItemId[] = ['buffer1', 'ping', 'glob', 'thumb'];
-    const s = rootkit({ items: ['server2', ...four], credits: 50, shelf: ['server3'] });
+    const s = rootkit({ items: ['server2', ...four], credits: 50 });
     expect(rackFull(s, 'server3')).toBe(true);
     expect(buy(s, 'server3')).toBe(false);
     s.items = s.items.filter((id) => id !== 'ping');

@@ -1164,9 +1164,9 @@ export const ITEMS = {
   ups: { name: 'UPS', ver: '1.0', kind: 'battery backup', price: 4, u: 2, text: 'One charge: the first daemon streak that would break keeps its stacks. A new battery in the shop recharges it; a spent UPS sells for less' },
   hotkey: { name: 'Hotkey', ver: '1.0', kind: 'macro key', price: 3, text: 'Choose a payload: while installed it is 2 levels higher' },
   hotkey2: { name: 'Hotkey', ver: '2.0', kind: 'macro pad', price: 3, text: 'Upgrades v1.0: the chosen payload is 3 levels higher', needs: 'hotkey' },
-  server1: { name: 'Server blade', ver: '1.0', kind: 'rootkit host', price: 0, u: 2, mode: 'rootkit', text: 'Runs your service with up to 40% of a full server’s CPU. Edit the service between rooms' },
-  server2: { name: 'Server blade', ver: '2.0', kind: 'rootkit host', price: 5, u: 2, mode: 'rootkit', text: 'Upgrades v1.0: your service may use up to 60% CPU', needs: 'server1' },
-  server3: { name: 'Server blade', ver: '3.0', kind: 'rootkit host', price: 7, u: 3, mode: 'rootkit', text: 'Upgrades v2.0: your service may use 100% CPU', needs: 'server2' },
+  server1: { name: 'Server blade', ver: '1.0', kind: 'rootkit host', price: 0, u: 2, mode: 'rootkit', text: 'Runs your service with up to 40% of a full server’s CPU. Edit the service in the shop' },
+  server2: { name: 'Server blade', ver: '2.0', kind: 'rootkit host', price: 5, u: 2, mode: 'rootkit', text: 'Upgrades v1.0: 60% CPU, and unlocks boost from counters, counter checks and safes', needs: 'server1' },
+  server3: { name: 'Server blade', ver: '3.0', kind: 'rootkit host', price: 7, u: 3, mode: 'rootkit', text: 'Upgrades v2.0: 100% CPU, and unlocks “matrix won’t end: keep picking”', needs: 'server2' },
   compiler: { name: 'Compiler', ver: '1.0', kind: 'build server', price: 6, u: 2, text: 'Every 3rd time a payload scores, it gains a level for good' },
   bitshift: { name: 'Bitshift', ver: '1.0', kind: 'shift register', price: 3, text: 'Once per matrix, before your first move, rotate the codes of one target (A B C → B C A)' },
   overclock: { name: 'Overclock', ver: '1.0', kind: 'overclocked CPU', price: 7, u: 2, text: '×1.5 on every matrix' },
@@ -1205,7 +1205,10 @@ export const RACK_MAX = 9;
 // Rootkit: the server comes with its own two slots.
 const rackBase = (s: Pick<RunState, 'mode'>) => RACK_BASE + (s.mode ? 2 : 0);
 export const isServer = (id: ItemId) => id.startsWith('server');
-export const serverCap = (items: ItemId[]) => (items.includes('server3') ? 100 : items.includes('server2') ? 60 : 40);
+export const serverVer = (items: ItemId[]) => (items.includes('server3') ? 3 : items.includes('server2') ? 2 : 1);
+export const serverCap = (items: ItemId[]) => [40, 60, 100][serverVer(items) - 1];
+// Every Rootkit shop sells the next server version, off the shelf.
+export const nextServer = (s: RunState): ItemId | undefined => (s.mode && ([undefined, 'server2', 'server3', undefined] as const)[serverVer(s.items)]);
 // The first extra slot is cheaper: $3, then $6, $8, $10, $12.
 export const slotCost = (s: RunState) => { const bought = s.rack - rackBase(s); return bought ? 4 + 2 * bought : 3; };
 // The Co-processor module adds one daemon slot.
@@ -1230,7 +1233,7 @@ const item = (id: ItemId): Item => ITEMS[id];
 export const olderVersions = (id: ItemId): ItemId[] => { const n = item(id).needs as ItemId | undefined; return n ? [n, ...olderVersions(n)] : []; };
 
 // Not owned, not yet replaced by an upgrade, an upgrade only over the version it needs.
-export const forSale = (s: RunState) => (Object.keys(ITEMS) as ItemId[]).filter((id) => !s.items.includes(id) && !entryOf(s).banned?.includes(id) && (!item(id).mode || item(id).mode === s.mode)
+export const forSale = (s: RunState) => (Object.keys(ITEMS) as ItemId[]).filter((id) => !s.items.includes(id) && !entryOf(s).banned?.includes(id) && !item(id).mode
   && (!item(id).needs || s.items.includes(item(id).needs as ItemId)) && !s.items.some((o) => olderVersions(o).includes(id)));
 
 // Odds of an item already shown, per time it was rerolled away (this visit, or last visit for the first shelf), against 1 for the rest.
@@ -1295,7 +1298,7 @@ export function pickZip(s: RunState, i: number): boolean {
 
 export function buy(s: RunState, id: ItemId): boolean {
   const it = item(id), price = it.price;
-  if (!s.shelf.includes(id) || s.credits < price || rackFull(s, id)) return false;
+  if (!(s.shelf.includes(id) || id === nextServer(s)) || s.credits < price || rackFull(s, id)) return false;
   s.credits -= price;
   s.items = s.items.filter((o) => o !== it.needs).concat(id);
   s.restarts = Math.max(s.restarts, restartsFor(s)); // a SIM bought in the shop works in the next room

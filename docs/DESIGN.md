@@ -118,6 +118,8 @@ Nowy efekt na matrycy dostaje **nowy, wolny kolor** albo wyraźny tag.
 - tajne payloady (np. twin, mono, palindrome): układy normalnie nieosiągalne, dostępne tylko przez itemy i daemony.
 
 **Tryb Rootkit** (v1 zbudowana 2026-12-14, opis w GAME_STATE §12). Zasady na dalsze bloczki:
+- **easy to learn, hard to master** (gracz, 2026-12-14): jeden bloczek = jedno zdanie = jedno zadanie (warunek przepuszcza, akcja płaci, modyfikator wzmacnia), a głębia bierze się z łączenia ze stylem gry, itemami i daemonami. Każdy ma oczywiste zastosowanie; w przyszłości 1–3 mogą tylko wyglądać na bezsensowne. Kolejne smaczki dokładamy na serwer v3;
+- pomysł: hak „when you use an item” (service nie widzi dziś itemów ani daemonów);
 - poza v1, do dołożenia: +$1, undo 2 picks, alias kodu, oznaczanie pól, +1 slot bufora, osłabienie ICE, nowe bloczki zdobywane w runie, wejścia #2 i dalsze, profil bota w symulatorze;
 - podział ról: daemony liczą wynik, itemy zmieniają matrycę, service reaguje na zdarzenia i potrafi podmienić zasadę (np. „Disconnect won't end: undo 2 picks”);
 - „when a matrix ends” działa tuż przed wynikiem i łapie każde zakończenie; nieużyta podmiana Disconnecta trzyma ślepy zaułek otwarty od 1 wgranego targetu, jak Rewind;

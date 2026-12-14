@@ -12,7 +12,7 @@ import {
 import { cleanService, compileRules, cpuOf, blocksOf, regName, BLOCKS } from './service';
 import { editorHtml, mountEditor } from './serviceEditor';
 import {
-  isServer, serverCap, ROOTKIT_NEEDS, buy, verOf, canExitRoom, exitRoom, exitCredit, EXIT_FULL_CREDIT, coverage, ROTATE_DATA, thumbData, prioId, firstTarget, PRIO_MULT, played, DAEMON_SLOTS, daemonSlots, DAEMONS, SLOTS_PER_CREDIT, IDLE_CAP, DATA_BY_LEN, finishMatrix, forSale, ITEMS, movePreview, newRunState, nextSection,
+  isServer, serverCap, serverVer, nextServer, ROOTKIT_NEEDS, buy, verOf, canExitRoom, exitRoom, exitCredit, EXIT_FULL_CREDIT, coverage, ROTATE_DATA, thumbData, prioId, firstTarget, PRIO_MULT, played, DAEMON_SLOTS, daemonSlots, DAEMONS, SLOTS_PER_CREDIT, IDLE_CAP, DATA_BY_LEN, finishMatrix, forSale, ITEMS, movePreview, newRunState, nextSection,
   burnOf, COMPANIES, companyOpen, isBoss, LOOPS, PATCH_COVER, PATCH_DOUBLE, overtimeCarry, quota, QUOTA_GROWTH, growthOf, revealed, roomIce, sections, ICE, nodeData, offerPacks, type DaemonPack, rerollCost, swapCost, swapDaemon, scopeOf, streakOf, rarityOf, BOUNTIES, bountySpots, bountyMet, travelledOf, claimReward, BOUNTY_STACKS, REWARDS, rewardText, type BountyId, type RewardId, restartMatrix, RACK_MAX, slotCost, rackFull, unitsOf, usedSlots, sellFor, sellValue, olderVersions, sell, canSell, buySlot, scoreMatrix, sectionMatrix, splitTarget, rotateTarget, canSnapshot, takeSnapshot, nextSeed, canSplit, SPLIT_MIN, stockShop, lockItem,
   logEvent, dmnFile, bonusKey, shareSquares, PAYLOADS, payloadFor, payLevel, payEffect, payFile, payBase, COMPILE_EVERY, setHotkey, rechargeUps, UPS_BATTERY, migratePayloads, buyZip, pickZip, zipSold, ZIP_PRICE, entryOf, entriesOpen, entryKey, needsStartChoice, setBossIce, setMiner, minerIdle, canDisconnect, ZIP_PICKS, type PayloadId, type Company, type Entry, type Patch, type Preview, type DaemonId, type Effect, type IceId, type ItemId, type MatrixCtx, type RunState, type Score,
 } from './roguelike';
@@ -1243,13 +1243,17 @@ const svcTag = () => {
 };
 const serverChip = (id: ItemId, shop: boolean) => '<' + (shop ? "button id='editService'" : 'span') + " class='chip mod' data-tip='" + ITEMS[id].text + "'>" + gear(id) + '<b>' + ITEMS[id].name
   + ' <small>v' + verOf(id) + ' · cpu ' + cpuOf(R.service!) + '%/' + serverCap(R.items) + '%</small></b>' + (shop ? "<i class='edit'>edit service ›</i></button>" : '</span>');
+const serverBtn = () => {
+  const id = nextServer(R), full = id && rackFull(R, id);
+  return id ? "<button class='btn go slotbtn' id='buyServer' data-tip='" + ITEMS[id].text + (full ? ' · needs a free rack slot' : '') + "'" + (full || R.credits < ITEMS[id].price ? ' disabled' : '') + '>Server v' + parseInt(verOf(id)) + ' · ' + money(ITEMS[id].price) + '</button>' : '';
+};
 const owned = (shop = false) => {
   const mod = (id: ItemId) => { if (isServer(id)) return serverChip(id, shop); const sale = shop && canSell(R, id); return '<' + (sale ? "button data-sell='" + id + "'" : 'span') + " class='chip mod" + (id === 'ups' && R.upsUsed ? ' drained' : '') + "' data-tip='" + ITEMS[id].text + (shop && !sale ? ' · locked by the entry: cannot be sold' : '') + "'>" + gear(id) + '<b>'
     + ITEMS[id].name + ' <small>' + [verOf(id) && 'v' + verOf(id), id === 'chip' && (R.miner ?? 'pool')].filter(Boolean).join(' · ') + '</small></b>' + (sale ? "<i class='sell'>sell · " + money(sellFor(R, id)) + '</i></button>' : '</span>'); };
   return "<div class='owned'><p class='meta'>your daemons · " + R.daemons.length + '/' + daemonSlots(R) + "</p><div class='dlist dfold'>"
     + (R.daemons.map((id, i) => card(id, i, 'div', daemonText(id), dfoot(id))).join('') || "<span class='chip none'>no daemons yet</span>")
     + "</div><p class='meta'>your rack · " + usedSlots(R) + '/' + R.rack + ' slots' + (shop && R.items.some((id) => canSell(R, id)) ? ' · click a module to sell it' : '') + "</p><div class='chips'>" + (R.items.map(mod).join('') || "<span class='chip none'>no modules yet</span>")
-    + (shop && R.rack < RACK_MAX ? "<button class='btn go slotbtn' id='buySlot'" + (R.credits < slotCost(R) ? ' disabled' : '') + '>Rack slot +1 · ' + money(slotCost(R)) + '</button>' : '') + '</div></div>';
+    + (shop ? serverBtn() : '') + (shop && R.rack < RACK_MAX ? "<button class='btn go slotbtn' id='buySlot'" + (R.credits < slotCost(R) ? ' disabled' : '') + '>Rack slot +1 · ' + money(slotCost(R)) + '</button>' : '') + '</div></div>';
 };
 
 // Daemon offer: sealed packs to choose from (offerPacks); the picked one opens and its daemons go on offer as before.
@@ -1348,6 +1352,7 @@ function showShop(restock = true) {
   });
   document.getElementById('upsBattery')?.addEventListener('click', () => { if (rechargeUps(R)) showShop(false); });
   $('modalBox').querySelectorAll<HTMLElement>('[data-hotkey]').forEach((b) => { b.onclick = () => { setHotkey(R, b.dataset.hotkey as PayloadId); showShop(false); }; });
+  document.getElementById('buyServer')?.addEventListener('click', () => { if (buy(R, nextServer(R)!)) showShop(false); });
   document.getElementById('buySlot')?.addEventListener('click', () => { if (buySlot(R)) showShop(false); });
   $('modalBox').querySelectorAll<HTMLElement>('[data-sell]').forEach((b) => {
     b.onclick = () => { const id = b.dataset.sell as ItemId; if (id === 'socket' && R.daemons.length > DAEMON_SLOTS) showDrop(); else if (sell(R, id)) showShop(false); };
@@ -1647,7 +1652,7 @@ function pickMode(seed: number, back: Mode) {
 function editService(label: string, done: () => void, esc = false) {
   showResult(true, editorHtml(label));
   mountEditor($('modalBox'), {
-    service: R.service!, cap: serverCap(R.items), codes: COMPANIES[R.company].codes, esc, done: () => { $('modal').onkeydown = null; done(); },
+    service: R.service!, cap: serverCap(R.items), ver: serverVer(R.items), codes: COMPANIES[R.company].codes, esc, done: () => { $('modal').onkeydown = null; done(); },
     save: (s) => { R.service = s; if (cur) { cur.R.service = structuredClone(s); saveRun(cur); } },
   });
 }
@@ -1903,7 +1908,7 @@ function hackerFx(fx: SVGGElement) {
 function loadState(sv: SavedRun) {
   R = structuredClone(sv.R);
   migratePayloads(R);
-  if (R.mode) R.service = cleanService(R.service, COMPANIES[R.company].codes);
+  if (R.mode) R.service = cleanService(R.service, COMPANIES[R.company].codes, serverVer(R.items));
 }
 function showResume(sv: SavedRun, seed: number, back: Mode) {
   loadState(sv);
