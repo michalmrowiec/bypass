@@ -480,6 +480,8 @@ button.ware{cursor:var(--hit)}
 /* Shop: reroll above the shelf on the right; the rack slot button ends your rack, filled mint when affordable. */
 .shelfbar{display:flex;justify-content:flex-end;margin:4px 0 -2px}
 .shelfbar .btn{display:inline-flex;align-items:center;gap:6px}
+.slotbtn,.chip .edit{display:inline-flex;align-items:center;gap:6px}
+:is(.slotbtn,.edit) .rrico{flex:none;width:15px;height:15px}
 .rrico{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .result .btn.go.slotbtn{align-self:stretch;border:1px solid var(--mint);background:var(--mint);color:var(--bg);font-weight:700;box-shadow:0 0 12px -3px var(--mint)}
 .result .btn.go.slotbtn:hover:not(:disabled){background:var(--mint);filter:brightness(1.12)}

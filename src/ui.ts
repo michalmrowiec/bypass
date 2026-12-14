@@ -1242,10 +1242,10 @@ const svcTag = () => {
   return 'cpu ' + cpuOf(svc) + '%/' + serverCap(R.items) + '%' + (regs.length ? ' · ' + regs.join(' · ') : '');
 };
 const serverChip = (id: ItemId, shop: boolean) => '<' + (shop ? "button id='editService'" : 'span') + " class='chip mod' data-tip='" + ITEMS[id].text + "'>" + gear(id) + '<b>' + ITEMS[id].name
-  + ' <small>v' + verOf(id) + ' · cpu ' + cpuOf(R.service!) + '%/' + serverCap(R.items) + '%</small></b>' + (shop ? "<i class='edit'>edit service ›</i></button>" : '</span>');
+  + ' <small>v' + verOf(id) + ' · cpu ' + cpuOf(R.service!) + '%/' + serverCap(R.items) + '%</small></b>' + (shop ? "<i class='edit'>" + FLOW_ICO + "edit service ›</i></button>" : '</span>');
 const serverBtn = () => {
   const id = nextServer(R), full = id && rackFull(R, id);
-  return id ? "<button class='btn go slotbtn' id='buyServer' data-tip='" + ITEMS[id].text + (full ? ' · needs a free rack slot' : '') + "'" + (full || R.credits < ITEMS[id].price ? ' disabled' : '') + '>Server v' + parseInt(verOf(id)) + ' · ' + money(ITEMS[id].price) + '</button>' : '';
+  return id ? "<button class='btn go slotbtn' id='buyServer' data-tip='" + ITEMS[id].text + (full ? ' · needs a free rack slot' : '') + "'" + (full || R.credits < ITEMS[id].price ? ' disabled' : '') + '>' + SERVER_ICO + 'Server v' + parseInt(verOf(id)) + ' · ' + money(ITEMS[id].price) + '</button>' : '';
 };
 const owned = (shop = false) => {
   const mod = (id: ItemId) => { if (isServer(id)) return serverChip(id, shop); const sale = shop && canSell(R, id); return '<' + (sale ? "button data-sell='" + id + "'" : 'span') + " class='chip mod" + (id === 'ups' && R.upsUsed ? ' drained' : '') + "' data-tip='" + ITEMS[id].text + (shop && !sale ? ' · locked by the entry: cannot be sold' : '') + "'>" + gear(id) + '<b>'
@@ -1253,7 +1253,7 @@ const owned = (shop = false) => {
   return "<div class='owned'><p class='meta'>your daemons · " + R.daemons.length + '/' + daemonSlots(R) + "</p><div class='dlist dfold'>"
     + (R.daemons.map((id, i) => card(id, i, 'div', daemonText(id), dfoot(id))).join('') || "<span class='chip none'>no daemons yet</span>")
     + "</div><p class='meta'>your rack · " + usedSlots(R) + '/' + R.rack + ' slots' + (shop && R.items.some((id) => canSell(R, id)) ? ' · click a module to sell it' : '') + "</p><div class='chips'>" + (R.items.map(mod).join('') || "<span class='chip none'>no modules yet</span>")
-    + (shop ? serverBtn() : '') + (shop && R.rack < RACK_MAX ? "<button class='btn go slotbtn' id='buySlot'" + (R.credits < slotCost(R) ? ' disabled' : '') + '>Rack slot +1 · ' + money(slotCost(R)) + '</button>' : '') + '</div></div>';
+    + (shop ? serverBtn() : '') + (shop && R.rack < RACK_MAX ? "<button class='btn go slotbtn' id='buySlot'" + (R.credits < slotCost(R) ? ' disabled' : '') + '>' + SLOT_ICO + 'Rack slot +1 · ' + money(slotCost(R)) + '</button>' : '') + '</div></div>';
 };
 
 // Daemon offer: sealed packs to choose from (offerPacks); the picked one opens and its daemons go on offer as before.
@@ -1366,7 +1366,11 @@ const LOCK_ICO = "<svg viewBox='0 0 24 24' aria-hidden='true'><rect x='5' y='11'
 // Shelf lock: one item waits for the next shop; there it stands like the rest, with no lock. While one is locked, the others show none.
 const lockTag = (id: ItemId, html: string) => (id === R.kept || (R.hold && id !== R.hold) ? html : html.replace("<span class='stage'>", "<span class='stage'><span class='lock" + (id === R.hold ? ' on' : '')
   + "' role='button' tabindex='0' data-lock='" + id + "' aria-pressed='" + (id === R.hold) + "' data-tip='" + (id === R.hold ? 'locked · waits for the next shop · click to unlock' : 'lock · keep it for the next shop (one item, free)') + "'>" + LOCK_ICO + '</span>'));
-const REROLL_ICO = "<svg class='rrico' viewBox='0 0 24 24' aria-hidden='true'><path d='M20 12a8 8 0 1 1-2.3-5.6'/><path d='M20 4v5h-5'/></svg>";
+const btnIco = (d: string) => "<svg class='rrico' viewBox='0 0 24 24' aria-hidden='true'><path d='" + d + "'/></svg>";
+const REROLL_ICO = btnIco('M20 12a8 8 0 1 1-2.3-5.6M20 4v5h-5');
+const FLOW_ICO = btnIco('M3 3h7v6H3zM14 15h7v6h-7zM6.5 9v9H14'); // a flowchart: the service
+const SERVER_ICO = btnIco('M2 4h11v6H2zM2 14h11v6H2zM19 20V5M16 8l3-3 3 3'); // a server and an arrow up
+const SLOT_ICO = btnIco('M4 4v16M20 4v16M12 8v8M8 12h8'); // rack rails, a plus in the bay
 // patch.zip in the shop: a sealed archive; bought, it unzips and its payload patches decrypt, then one is kept.
 const ZIP_SVG = "<svg class='zip' viewBox='0 0 64 76' aria-hidden='true'><path class='zbody' d='M6 2h38l14 14v56a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2z'/><path class='zfold' d='M44 2v14h14z'/><g class='zteeth'>"
   + Array.from({ length: 9 }, (_, i) => "<rect class='" + (i % 2 ? 'r' : 'l') + "' x='" + (i % 2 ? 31 : 26) + "' y='" + (6 + i * 5) + "' width='7' height='3'/>").join('')
