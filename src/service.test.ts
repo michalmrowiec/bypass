@@ -60,6 +60,26 @@ describe('service engine', () => {
     expect(play(svc, [['all']], 100, newSvcState(keptOf(svc, s))).data).toBe(4);
   });
 
+  // Uploads add to R1; "all" runs the given blocks, every one of them wired to R1. Returns the state and the ids of those blocks.
+  const spend = (...b: B[]) => {
+    const from = st(['on_up'], ['add']), to = st(['on_all'], ...b), ids = to.b.slice(1).map((x) => x.id), r1 = from.b[1].id;
+    return { s: play(svcOf([from, to], ids.map((id): [string, string] => [r1, id])), [['upload'], ['upload'], ['upload'], ['all']]), ids, r1 };
+  };
+  it('a payout uses the points up, after every payout of that moment read them', () => {
+    const { s, r1 } = spend(['usedata'], ['use'], ['use']);
+    expect(s).toMatchObject({ data: 6, boost: 0.3 });
+    expect(s.vals[r1]).toBe(0);
+  });
+  it('a point is paid or kept, never both: the block that stands higher gets it', () => {
+    const a = spend(['usedata'], ['move']), b = spend(['move'], ['usedata']);
+    expect([a.s.data, a.s.vals[a.ids[1]] ?? 0, a.s.vals[a.r1]]).toEqual([6, 0, 0]);
+    expect([b.s.data, b.s.vals[b.ids[0]], b.s.vals[b.r1]]).toEqual([0, 3, 0]);
+  });
+  it('a matrix that ends without a target pays nothing and keeps the points', () => {
+    const svc = EXAMPLES.clean(), r1 = svc.stacks[0].b[3].id;
+    expect(play(svc, [['pick'], ['end', { up: 0 }]])).toMatchObject({ data: 0, vals: { [r1]: 2 } });
+  });
+
   it('a counter has no limit', () => {
     const svc = svcOf([st(['on_pick'], ['if_empty'], ['add'])]);
     expect(Object.values(play(svc, Array.from({ length: 8 }, () => ['pick'])).vals)).toEqual([8]);
@@ -78,8 +98,8 @@ describe('service engine', () => {
 
   it('clean: next-cell moves count double and pay at the end', () => {
     const svc = EXAMPLES.clean();
-    expect(play(svc, [['pick'], ['pick', { len: 2 }], ['end']]).data).toBe(4);
-    expect(play(svc, [['pick'], ['pick'], ['pick'], ['end']]).data).toBe(12);
+    expect(play(svc, [['pick'], ['pick', { len: 2 }], ['end', { up: 1 }]]).data).toBe(4);
+    expect(play(svc, [['pick'], ['pick'], ['pick'], ['end', { up: 1 }]]).data).toBe(12);
   });
 
   it('keep picking opens the matrix', () => {
@@ -137,7 +157,7 @@ describe('service rules', () => {
     expect(compileRules(EXAMPLES.bank()).map((r) => r.text)).toEqual([
       'When you press Disconnect: R1 += empty slots (from 0 in every matrix).',
       'When every target is in: +0.05 boost for each point in R2.',
-      'When a matrix ends: safe R2 takes everything from R1 (kept for the room).',
+      'When a matrix ends: R2 keeps the points of R1 for the whole room.',
     ]);
     expect(compileRules(svcOf([st(['on_end'], ['usedata'])])).map((r) => r.kind)).toEqual(['', 'warn']);
     expect(compileRules(svcOf([st(['data'])]))[0].kind).toBe('idle');

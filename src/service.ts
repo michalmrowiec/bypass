@@ -52,10 +52,10 @@ export const BLOCKS: Record<BlockType, BlockDef> = {
 
   goon: { v: 3, c: 'rule', cost: 8, uniq: true, once: true, needs: 'all', parts: ["matrix won't end: keep picking"], say: () => 'the matrix does not end, keep picking until the buffer is full or press Disconnect', help: 'Use under “when every target is in”. The matrix stays open, so you can fill the buffer and stop with Disconnect whenever you like.' },
 
-  add: { c: 'reg', cost: 2, dbl: true, write: 'matrix', parts: ['add', { k: 'v', o: ['1', 'empty slots', 'uploaded targets', 'move length'] }, 'to this counter'], say: (p, m, _s, me) => me + ' += ' + (p.v === '1' ? m : (m > 1 ? m + ' × ' : '') + p.v) + ' (from 0 in every matrix)', help: 'A counter: it adds to itself each time it runs and starts from 0 in every matrix. To keep points longer, move them into a safe with “take”. Wire its right port to the blocks that should read it.' },
-  move: { v: 2, c: 'reg', cost: 3, read: true, write: 'room', parts: ['move the wired counter into a safe'], say: (_p, _m, src, me) => 'safe ' + me + ' takes everything from ' + src + ' (kept for the room)', help: 'Empties the wired counter and keeps its points until the room ends. Nothing is copied, so chains cannot multiply points.' },
-  use: { v: 2, c: 'reg', cost: 4, dbl: true, read: true, parts: ['+0.05 boost per point in the wired counter'], say: (_p, m, src) => '+' + round(0.05 * m) + ' boost for each point in ' + src, help: 'Wire a counter into the left port. A counter at 6 gives +0.3 boost.' },
-  usedata: { c: 'reg', cost: 3, dbl: true, read: true, parts: ['+2 data per point in the wired counter'], say: (_p, m, src) => '+' + 2 * m + ' data for each point in ' + src, help: 'Wire a counter into the left port. A counter at 6 gives +12 data.' },
+  add: { c: 'reg', cost: 2, dbl: true, write: 'matrix', parts: ['add', { k: 'v', o: ['1', 'empty slots', 'uploaded targets', 'move length'] }, 'to this counter'], say: (p, m, _s, me) => me + ' += ' + (p.v === '1' ? m : (m > 1 ? m + ' × ' : '') + p.v) + ' (from 0 in every matrix)', help: 'A counter: it adds to itself each time it runs and starts from 0 in every matrix. To save points for a later matrix, use “keep … for the whole room” (v2). Wire its right port to the blocks that should read it.' },
+  move: { v: 2, c: 'reg', cost: 3, read: true, write: 'room', parts: ['keep the wired counter for the whole room'], say: (_p, _m, src, me) => me + ' keeps the points of ' + src + ' for the whole room', help: 'Takes the points out of the wired counter and holds them until the room ends, so a later matrix can pay them out. Points already paid out are gone.' },
+  use: { v: 2, c: 'reg', cost: 4, dbl: true, read: true, parts: ['+0.05 boost per point in the wired counter'], say: (_p, m, src) => '+' + round(0.05 * m) + ' boost for each point in ' + src, help: 'Wire a counter into the left port. A counter at 6 gives +0.3 boost. Paying uses the points up, once every payout of that moment has read them.' },
+  usedata: { c: 'reg', cost: 3, dbl: true, read: true, parts: ['+2 data per point in the wired counter'], say: (_p, m, src) => '+' + 2 * m + ' data for each point in ' + src, help: 'Wire a counter into the left port. A counter at 6 gives +12 data. Paying uses the points up, once every payout of that moment has read them.' },
 };
 
 export const optsOf = (o: Opt, codes: string[]) => (o.o === 'codes' ? codes : o.o);
@@ -153,16 +153,17 @@ const holds = (b: Block, x: SvcCtx, st: SvcState, src?: Block): boolean => {
   return !!src && (st.vals[src.id] ?? 0) >= +b.p.n; // if_reg
 };
 
-// Runs one effect; returns its console text, or '' when it changed nothing.
-function run(b: Block, m: number, x: SvcCtx, st: SvcState, src?: Block): string {
+// Runs one effect; returns its console text, or '' when it changed nothing. paid: the points each counter paid out in this event.
+function run(b: Block, m: number, x: SvcCtx, st: SvcState, paid: Record<string, number>, src?: Block): string {
   const held = src ? st.vals[src.id] ?? 0 : 0;
+  const pay = () => { if (held) paid[src!.id] = held; return held; };
   const data = (n: number) => { st.data += n; return n ? '+' + n + ' data' : ''; };
   const boost = (n: number) => { st.boost = round(st.boost + n); return n ? '+' + round(n) + ' boost' : ''; };
   switch (b.t) {
     case 'data': return data(5 * m);
     case 'boost': return boost(0.1 * m);
-    case 'usedata': return data(2 * m * held);
-    case 'use': return boost(0.05 * m * held);
+    case 'usedata': return data(2 * m * pay());
+    case 'use': return boost(0.05 * m * pay());
     case 'goon':
       if (!x.empty) return ''; // nothing left to pick into
       st.open = true; return "matrix won't end: keep picking";
@@ -171,18 +172,20 @@ function run(b: Block, m: number, x: SvcCtx, st: SvcState, src?: Block): string 
       st.vals[b.id] = (st.vals[b.id] ?? 0) + n;
       return n ? regName(b) + ' += ' + n + ' → ' + st.vals[b.id] : '';
     }
-    case 'move':
-      if (!src || !held) return '';
-      st.vals[src.id] = 0;
-      st.vals[b.id] = (st.vals[b.id] ?? 0) + held;
-      return regName(b) + ' takes ' + held + ' from ' + regName(src) + ' → ' + st.vals[b.id];
+    case 'move': { // a point goes one way: paid out or kept
+      const left = src ? held - (paid[src.id] ?? 0) : 0;
+      if (!src || !left) return '';
+      st.vals[src.id] = held - left;
+      st.vals[b.id] = (st.vals[b.id] ?? 0) + left;
+      return regName(b) + ' keeps ' + left + ' from ' + regName(src) + ' → ' + st.vals[b.id];
+    }
     default: return '';
   }
 }
 
 // One event of the matrix: runs the stacks hooked to it, top to bottom. An event that changed something leaves one line.
 export function fire(s: Service, st: SvcState, ev: Ev, x: SvcCtx, cap: number): void {
-  const cpu = cpuOf(s), said: string[] = [];
+  const cpu = cpuOf(s), said: string[] = [], paid: Record<string, number> = {};
   if (cpu > cap) {
     if (!st.fired.halt) st.lines.push({ text: 'service halted: CPU ' + cpu + '% / ' + cap + '%', dim: true });
     st.fired.halt = 1;
@@ -195,9 +198,10 @@ export function fire(s: Service, st: SvcState, ev: Ev, x: SvcCtx, cap: number): 
       const d = BLOCKS[b.t], src = d.read && sourceOf(s, b.id);
       if (d.c === 'mod') { m = 2; continue; }
       if (d.c === 'cond') { if (holds(b, x, st, src)) continue; break; }
+      if (ev === 'end' && !x.up && (b.t === 'use' || b.t === 'usedata')) { m = 1; continue; } // nothing is paid without a target: keep the points
       const n = st.fired[b.id] ?? 0, max = limitOf(b.t);
       if (n < max) {
-        const text = run(b, m, x, st, src);
+        const text = run(b, m, x, st, paid, src);
         if (text) { said.push(text); st.fired[b.id] = n + 1; }
       } else if (n === max) { // past the limit: told once
         st.fired[b.id] = n + 1;
@@ -206,6 +210,7 @@ export function fire(s: Service, st: SvcState, ev: Ev, x: SvcCtx, cap: number): 
       m = 1;
     }
   }
+  for (const b of blocksOf(s)) if (paid[b.id]) { st.vals[b.id] -= paid[b.id]; said.push(regName(b) + ' paid out → ' + st.vals[b.id]); }
   if (said.length) st.lines.push({ text: said.join(' · ') });
 }
 

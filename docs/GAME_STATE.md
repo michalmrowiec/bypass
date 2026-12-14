@@ -210,10 +210,11 @@ Każda matryca z uploadem gra jeden payload, najwyższy pasujący z listy. Pozio
   - haki: start matrycy, wybór pola, upload targetu, komplet targetów, Disconnect, koniec matrycy;
   - warunki: kod, długość ruchu, liczba uploadów, puste sloty bufora, wartość licznika (**v2**);
   - akcje: +5 data, +0,1 boost; „double the next block”;
-  - liczniki R1, R2… (numery zawsze bez luk): `add … to this counter` (dodaje przy każdym uruchomieniu, od 0 w każdej matrycy), +2 data za punkt podłączonego licznika, +0,05 boost za punkt (**v2**), sejf na cały pokój (**v2**);
+  - liczniki R1, R2… (numery zawsze bez luk): `add … to this counter` (dodaje przy każdym uruchomieniu, od 0 w każdej matrycy), +2 data za punkt podłączonego licznika, +0,05 boost za punkt (**v2**), `keep the wired counter for the whole room`, czyli sejf (**v2**);
   - zasada „matrix won't end: keep picking” (**v3**): po komplecie gra się dalej, do pełnego bufora, braku ruchu albo Disconnect (dla daemonów to zwykły koniec, nie Disconnect).
 - Bloczki oznaczone v2 i v3 odblokowuje ta wersja serwera; w palecie widać je od początku, z plakietką jak na itemach. v1 to proste bloczki i podstawowy licznik, v2 pełnia możliwości, v3 smaczki.
 - Każdy efekt odpala się najwyżej 5 razy na matrycę; liczniki i sejfy bez limitu.
+- **Każdy punkt licznika idzie tylko w jedną stronę:** albo zostaje wypłacony, albo przełożony do sejfu. Wszystkie wypłaty pod tym samym zdarzeniem czytają pełny licznik, a potem punkty znikają. Gdy jeden licznik zasila wypłatę i sejf, dostaje je bloczek stojący wyżej. Matryca bez targetu niczego nie wypłaca i nie zużywa.
 - Kolejność zdarzeń po wyborze: pole → upload (raz na target) → komplet → koniec. „When a matrix ends” działa tuż przed wynikiem, więc podgląd wyniku już go liczy.
 - Rewind nie cofa tego, co service już zrobił.
 - Rachunek ma wiersz `service`, konsola linie `svc›`.
