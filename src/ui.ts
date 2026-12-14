@@ -1241,8 +1241,9 @@ const svcTag = () => {
   const svc = R.service!, regs = blocksOf(svc).filter((b) => BLOCKS[b.t].write).sort((a, b) => a.n! - b.n!).map((b) => regName(b) + ' ' + +(M.svc?.vals[b.id] ?? 0));
   return 'cpu ' + cpuOf(svc) + '%/' + serverCap(R.items) + '%' + (regs.length ? ' · ' + regs.join(' · ') : '');
 };
+const cpuOver = () => !!R.service && cpuOf(R.service) > serverCap(R.items);
 const serverChip = (id: ItemId, shop: boolean) => '<' + (shop ? "button id='editService'" : 'span') + " class='chip mod' data-tip='" + ITEMS[id].text + "'>" + gear(id) + '<b>' + ITEMS[id].name
-  + ' <small>v' + verOf(id) + ' · cpu ' + cpuOf(R.service!) + '%/' + serverCap(R.items) + '%</small></b>' + (shop ? "<i class='edit'>" + FLOW_ICO + "edit service ›</i></button>" : '</span>');
+  + ' <small>v' + verOf(id) + ' · <span' + (cpuOver() ? " class='svcOver'" : '') + '>cpu ' + cpuOf(R.service!) + '%/' + serverCap(R.items) + '%</span></small></b>' + (shop ? "<i class='edit'>" + FLOW_ICO + "edit service ›</i></button>" : '</span>');
 const serverBtn = () => {
   const id = nextServer(R), full = id && rackFull(R, id);
   return id ? "<button class='btn go slotbtn' id='buyServer' data-tip='" + ITEMS[id].text + (full ? ' · needs a free rack slot' : '') + "'" + (full || R.credits < ITEMS[id].price ? ' disabled' : '') + '>' + SERVER_ICO + 'Server v' + parseInt(verOf(id)) + ' · ' + money(ITEMS[id].price) + '</button>' : '';
@@ -1327,7 +1328,7 @@ function showShop(restock = true) {
   checkpoint('shop');
   const cr = (n: number) => money(n);
   const off = (n: number) => (R.credits < n ? ' disabled' : '');
-  const over = !!R.service && cpuOf(R.service) > serverCap(R.items);
+  const over = cpuOver();
   // Reroll sits above the shelf, on the right; the rack slot is the last chip of your rack (owned).
   showResult(true, "<h2>Black market</h2><p class='meta'>"
     + (R.charges ? "<span class='bnt'>bonus</span> ×2 data charge ×" + R.charges + ' · ' : '') + 'items stay for the whole run</p>' + owned(true)

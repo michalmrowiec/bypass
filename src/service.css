@@ -17,7 +17,7 @@
 .svcBar s{position:absolute;inset:0 0 0 auto;background:repeating-linear-gradient(135deg,#2a3542 0 4px,#121a23 4px 8px)}
 .svcCpu.hi i{background:#ffb547}
 .svcCpu.over i{background:var(--bad)}
-.svcCpu.over b,.meta.svcOver{color:var(--bad)}
+.svcCpu.over b,.meta.svcOver,.chip .svcOver{color:var(--bad)}
 .meta.svcOver{margin:8px 0 0;text-align:right}
 .svcHead select.btn{background:var(--panel);cursor:var(--hit)}
 .svcHead :disabled{opacity:.4;cursor:var(--cur)}
