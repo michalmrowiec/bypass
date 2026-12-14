@@ -93,6 +93,15 @@ describe('service in the run', () => {
     expect(s.svcKept).toBeUndefined();
   });
 
+  it('knows the last matrix of the room', () => {
+    const s = rootkit({ service: EXAMPLES.relay() }), last = () => dealBoard(5, s).ctx.svc!.last;
+    expect(last()).toBe(true); // the Reception has one matrix
+    nextSection(s);
+    const seen = [last()];
+    s.scores[s.section].push(1);
+    expect([...seen, last()]).toEqual([false, true]);
+  });
+
   it('the same seed deals the same service start, restarts included', () => {
     const s = rootkit({ service: svcOf(mkStack(0, 0, [['on_start'], ['add', { v: 'empty slots' }], ['data']])) });
     expect(dealBoard(5, s).m.svc).toEqual(dealBoard(5, s).m.svc);

@@ -57,7 +57,8 @@ describe('service engine', () => {
     const s = play(svc, [['pick'], ['pick'], ['pick', { len: 2 }], ['end']]);
     expect(s.vals).toEqual({ [count]: 0, [safe]: 2 });
     expect(keptOf(svc, s).vals).toEqual({ [safe]: 2 });
-    expect(play(svc, [['all']], 100, newSvcState(keptOf(svc, s))).data).toBe(4);
+    const next = (last: boolean) => play(svc, [['end', { up: 1, last }]], 100, newSvcState(keptOf(svc, s)));
+    expect([next(false).data, next(false).vals[safe], next(true).data, next(true).vals[safe]]).toEqual([0, 2, 4, 0]);
   });
 
   // Uploads add to R1; "all" runs the given blocks, every one of them wired to R1. Returns the state and the ids of those blocks.
@@ -170,7 +171,7 @@ describe('a saved service', () => {
     expect(cleanService(JSON.parse(JSON.stringify(svc)), CODES)).toEqual(svc);
   });
   it('loses what the game does not know', () => {
-    const svc = EXAMPLES.relay(), [count, safe, read] = [svc.stacks[0].b[2].id, svc.stacks[1].b[1].id, svc.stacks[2].b[1].id];
+    const svc = EXAMPLES.relay(), [count, safe, read] = [svc.stacks[0].b[2].id, svc.stacks[1].b[1].id, svc.stacks[1].b[3].id];
     const bad = JSON.parse(JSON.stringify(svc));
     bad.stacks[0].b.push({ id: 'k9001', t: 'nope', p: {} });
     bad.stacks[0].b[1].p.n = '<img src=x>';

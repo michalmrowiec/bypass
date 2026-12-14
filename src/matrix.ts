@@ -4,7 +4,7 @@ import { canComplete } from './solver';
 import { BLOCK, type Puzzle } from './generator';
 import { fire, newSvcState, type Ev, type Service, type SvcState } from './service';
 import {
-  beltRow, beltSrc, bountyFor, bountyHere, burnOf, cutMarks, DATA_BY_LEN, dealRunMatrix, edgesOf, globTarget, isCorner, fitPaint, placeCells, plantRepeat, rewardsFor, roomIce, serverCap, sideDoor, trapCell, touches, isPacked, PACKERS,
+  beltRow, beltSrc, bountyFor, bountyHere, burnOf, cutMarks, DATA_BY_LEN, dealRunMatrix, edgesOf, globTarget, isCorner, fitPaint, placeCells, plantRepeat, played, rewardsFor, roomIce, sections, serverCap, sideDoor, trapCell, touches, isPacked, PACKERS,
   type BountyId, type DaemonId, type IceId, type ItemId, type RewardId, type RunState,
 } from './roguelike';
 
@@ -26,9 +26,9 @@ export interface ItemState {
 export const emptyItems = (): ItemState => ({ worth: [], cuts: [], wild: false, split: false, jump: false, loop: false, mux: false, shift: false, jumps: [], tools: false, rewind: false, rewards: [] });
 
 // What the run brings into the matrix; other modes pass EMPTY_CTX.
-export interface Ctx { items: ItemId[]; daemons: DaemonId[]; ice: IceId[]; lastStart?: number; paint?: Record<string, number>; svc?: { service: Service; cap: number } }
+export interface Ctx { items: ItemId[]; daemons: DaemonId[]; ice: IceId[]; lastStart?: number; paint?: Record<string, number>; svc?: { service: Service; cap: number; last?: boolean } }
 export const EMPTY_CTX: Ctx = { items: [], daemons: [], ice: [] };
-export const ctxOf = (s: RunState): Ctx => ({ items: s.items, daemons: s.daemons, ice: roomIce(s), lastStart: s.lastStart, paint: s.paint, svc: s.service && { service: s.service, cap: serverCap(s.items) } });
+export const ctxOf = (s: RunState): Ctx => ({ items: s.items, daemons: s.daemons, ice: roomIce(s), lastStart: s.lastStart, paint: s.paint, svc: s.service && { service: s.service, cap: serverCap(s.items), last: played(s) + 1 >= sections(s)[s.section].matrices } });
 
 export interface Board { puzzle: Puzzle; run: Run; m: ItemState; armed: Tool | null; ctx: Ctx; over: boolean }
 
@@ -155,7 +155,7 @@ const uploaded = (b: Board) => b.puzzle.targets.filter((t) => contains(b.run.buf
 // Rootkit: tells the service what happened on the board.
 function serve(b: Board, ev: Ev, up = uploaded(b)): void {
   const { svc } = b.ctx, { run, m } = b;
-  if (svc && m.svc) fire(svc.service, m.svc, ev, { code: run.buffer.at(-1), len: m.moved ?? 0, empty: b.puzzle.l - run.buffer.length, up }, svc.cap);
+  if (svc && m.svc) fire(svc.service, m.svc, ev, { code: run.buffer.at(-1), len: m.moved ?? 0, empty: b.puzzle.l - run.buffer.length, up, last: svc.last }, svc.cap);
 }
 // The matrix is over: the last two events, before it is scored.
 export function endService(b: Board, disconnected: boolean): void {

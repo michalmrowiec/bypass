@@ -3,14 +3,14 @@ import { WILD } from './game';
 
 export type Ev = 'start' | 'pick' | 'upload' | 'all' | 'dc' | 'end';
 export type Cat = 'hook' | 'cond' | 'act' | 'mod' | 'rule' | 'reg';
-export type BlockType = 'on_start' | 'on_pick' | 'on_up' | 'on_all' | 'on_dc' | 'on_end' | 'if_code' | 'if_len' | 'if_up' | 'if_empty' | 'if_reg'
+export type BlockType = 'on_start' | 'on_pick' | 'on_up' | 'on_all' | 'on_dc' | 'on_end' | 'if_code' | 'if_len' | 'if_up' | 'if_empty' | 'if_last'
   | 'data' | 'boost' | 'amp' | 'goon' | 'add' | 'move' | 'use' | 'usedata';
 // n: a counter's number (R1, R2…).
 export interface Block { id: string; t: BlockType; p: Record<string, string>; n?: number }
 export interface Stack { id: string; x: number; y: number; b: Block[] }
 export interface Service { stacks: Stack[]; links: [from: string, to: string][] } // a wire runs from a counter to the block that reads it
-// What an event shows the service: the code just picked, the move's length, empty buffer slots, uploaded targets.
-export interface SvcCtx { code?: string; len: number; empty: number; up: number }
+// What an event shows the service: the code just picked, the move's length, empty buffer slots, uploaded targets, the room's last matrix.
+export interface SvcCtx { code?: string; len: number; empty: number; up: number; last?: boolean }
 // What outlives a matrix, until the room ends: the safes.
 export interface Kept { vals: Record<string, number> }
 // One matrix: counters, firings per block, what it earned, whether it stays open, and the console lines.
@@ -43,7 +43,7 @@ export const BLOCKS: Record<BlockType, BlockDef> = {
   if_len: { c: 'cond', cost: 1, parts: ['if you moved', { k: 'n', o: LEN }], say: (p) => 'you moved ' + p.n, help: 'Checks how far your last pick was from the one before it. “1 cell” means you took the cell right next to it. The first pick is not a move.' },
   if_up: { c: 'cond', cost: 1, parts: ['if you uploaded', { k: 'n', o: UP }], say: (p) => 'you uploaded ' + p.n, help: 'Checks how many targets are uploaded in this matrix so far.' },
   if_empty: { c: 'cond', cost: 1, parts: ['if buffer has', { k: 'n', o: ['1', '2', '3', '4'] }, '+ empty slots'], say: (p) => 'the buffer has ' + p.n + '+ empty slots', help: 'Checks how many buffer slots are still empty.' },
-  if_reg: { v: 2, c: 'cond', cost: 1, read: true, parts: ['if the wired counter is ≥', { k: 'n', o: ['3', '5', '8'] }], say: (p, _m, src) => src + ' is ' + p.n + ' or more', help: 'Wire a counter into the left port. Goes on only if that counter holds at least this number. Good for a payout that should wait until the counter is big.' },
+  if_last: { v: 2, c: 'cond', cost: 1, parts: ['if this is the last matrix of the room'], say: () => 'this is the last matrix of the room', help: 'Goes on only in the last matrix of a room. Good for paying out a counter you kept for the whole room. If you exit the room early, its last matrix never comes.' },
 
   data: { c: 'act', cost: 4, uniq: true, dbl: true, parts: ['+5 data'], say: (_p, m) => '+' + 5 * m + ' data', help: 'Adds 5 data to this matrix, before boosts and multipliers.' },
   boost: { c: 'act', cost: 5, uniq: true, dbl: true, parts: ['+0.1 boost'], say: (_p, m) => '+' + round(0.1 * m) + ' boost', help: 'Adds 0.1 to the boost of this matrix.' },
@@ -145,12 +145,12 @@ export const keptOf = (s: Service, st: SvcState): Kept => ({
   vals: Object.fromEntries(blocksOf(s).filter((b) => BLOCKS[b.t].write === 'room' && st.vals[b.id]).map((b) => [b.id, st.vals[b.id]])),
 });
 
-const holds = (b: Block, x: SvcCtx, st: SvcState, src?: Block): boolean => {
+const holds = (b: Block, x: SvcCtx): boolean => {
   if (b.t === 'if_code') return x.code === b.p.a || x.code === WILD;
   if (b.t === 'if_len') return b.p.n === LEN[2] ? x.len >= 3 : x.len === LEN.indexOf(b.p.n) + 1;
   if (b.t === 'if_up') return b.p.n === UP[0] ? x.up <= 1 : b.p.n === UP[1] ? x.up >= 2 : !x.up;
   if (b.t === 'if_empty') return x.empty >= +b.p.n;
-  return !!src && (st.vals[src.id] ?? 0) >= +b.p.n; // if_reg
+  return !!x.last; // if_last
 };
 
 // Runs one effect; returns its console text, or '' when it changed nothing. paid: the points each counter paid out in this event.
@@ -197,7 +197,7 @@ export function fire(s: Service, st: SvcState, ev: Ev, x: SvcCtx, cap: number): 
     for (const b of rest) {
       const d = BLOCKS[b.t], src = d.read && sourceOf(s, b.id);
       if (d.c === 'mod') { m = 2; continue; }
-      if (d.c === 'cond') { if (holds(b, x, st, src)) continue; break; }
+      if (d.c === 'cond') { if (holds(b, x)) continue; break; }
       if (ev === 'end' && !x.up && (b.t === 'use' || b.t === 'usedata')) { m = 1; continue; } // nothing is paid without a target: keep the points
       const n = st.fired[b.id] ?? 0, max = limitOf(b.t);
       if (n < max) {
@@ -259,10 +259,10 @@ export const EXAMPLES = {
     const a = mkStack(40, 40, [['on_pick'], ['if_len'], ['amp'], ['add', { v: '1' }]]), b = mkStack(560, 40, [['on_end'], ['usedata']]);
     return numberCounters({ stacks: [a, b], links: [[a.b[3].id, b.b[1].id]] });
   },
-  // Moves to the next cell fill a safe; a full matrix cashes it in as data.
+  // Moves to the next cell add up for the whole room; its last matrix pays them all as data.
   relay: (): Service => {
-    const a = mkStack(40, 40, [['on_pick'], ['if_len'], ['add', { v: '1' }]]), b = mkStack(40, 240, [['on_end'], ['move']]), c = mkStack(560, 140, [['on_all'], ['usedata']]);
-    return numberCounters({ stacks: [a, b, c], links: [[a.b[2].id, b.b[1].id], [b.b[1].id, c.b[1].id]] });
+    const a = mkStack(40, 40, [['on_pick'], ['if_len'], ['add', { v: '1' }]]), b = mkStack(560, 40, [['on_end'], ['move'], ['if_last'], ['usedata']]);
+    return numberCounters({ stacks: [a, b], links: [[a.b[2].id, b.b[1].id], [b.b[1].id, b.b[3].id]] });
   },
   // A full matrix stays open; every pick after the second upload counts for boost.
   overrun: (): Service => {

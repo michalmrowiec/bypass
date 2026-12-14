@@ -125,7 +125,7 @@ Koszt to % pełnego serwera. Kopie tego samego bloczka drożeją: druga kosztuje
 | +0.05 boost per point in the wired counter | 8% | wejście |
 | +2 data per point in the wired counter | 6% | wejście |
 
-> Zmiana po pierwszej grze (2026-12-14): „only every N times” usunięty, zakaz akcji bez warunku pod „pick” zniesiony, bloczki dzielą się na serwery v1 / v2 / v3, a wypłata zużywa punkty licznika. Aktualny stan: GAME_STATE §12.
+> Zmiana po pierwszej grze (2026-12-14): „only every N times” usunięty, zakaz akcji bez warunku pod „pick” zniesiony, bloczki dzielą się na serwery v1 / v2 / v3, a wypłata zużywa punkty licznika. Warunek „counter ≥ X” zastąpiony przez „last matrix of the room”. Aktualny stan: GAME_STATE §12.
 
 Pozostałe zasady z sesji, z jedną poprawką:
 - bloczek z efektem odpala się najwyżej 5 razy na matrycę; liczniki i sejfy bez limitu (decyzja gracza, 2026-12-14). **Warunki nie mają limitu** (w makiecie miały, przez co program pod „pick” gasł po 5. picku, nawet gdy warunek nie zaszedł);

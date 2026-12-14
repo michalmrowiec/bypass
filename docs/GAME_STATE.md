@@ -208,7 +208,7 @@ Każda matryca z uploadem gra jeden payload, najwyższy pasujący z listy. Pozio
 - Na serwerze działa **service**: program „gdy X, to Y” z bloczków. Układa się go przed runem i w każdym sklepie („edit service ›”), w trakcie matrycy można go tylko przeczytać (klik w serwer w racku).
 - **Bloczki** (`BLOCKS` w `src/service.ts`, 1 punkt = 2% CPU, kolejna kopia tego samego bloczka kosztuje o połowę więcej):
   - haki: start matrycy, wybór pola, upload targetu, komplet targetów, Disconnect, koniec matrycy;
-  - warunki: kod, długość ruchu, liczba uploadów, puste sloty bufora, wartość licznika (**v2**);
+  - warunki: kod, długość ruchu, liczba uploadów, puste sloty bufora, `if this is the last matrix of the room` (**v2**);
   - akcje: +5 data, +0,1 boost; „double the next block”;
   - liczniki R1, R2… (numery zawsze bez luk): `add … to this counter` (dodaje przy każdym uruchomieniu, od 0 w każdej matrycy), +2 data za punkt podłączonego licznika, +0,05 boost za punkt (**v2**), `keep the wired counter for the whole room`, czyli sejf (**v2**);
   - zasada „matrix won't end: keep picking” (**v3**): po komplecie gra się dalej, do pełnego bufora, braku ruchu albo Disconnect (dla daemonów to zwykły koniec, nie Disconnect).
