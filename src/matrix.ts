@@ -2,8 +2,9 @@
 import { altOf, burning, contains, halfOf, inLane, isLegal, newRun, partner, pick, portBack, WILD, type Run } from './game';
 import { canComplete } from './solver';
 import { BLOCK, type Puzzle } from './generator';
+import { fire, newSvcState, type Ev, type Service, type SvcState } from './service';
 import {
-  beltRow, beltSrc, bountyFor, bountyHere, burnOf, cutMarks, DATA_BY_LEN, dealRunMatrix, edgesOf, globTarget, isCorner, fitPaint, placeCells, plantRepeat, rewardsFor, roomIce, sideDoor, trapCell, touches, isPacked, PACKERS,
+  beltRow, beltSrc, bountyFor, bountyHere, burnOf, cutMarks, DATA_BY_LEN, dealRunMatrix, edgesOf, globTarget, isCorner, fitPaint, placeCells, plantRepeat, rewardsFor, roomIce, serverCap, sideDoor, trapCell, touches, isPacked, PACKERS,
   type BountyId, type DaemonId, type IceId, type ItemId, type RewardId, type RunState,
 } from './roguelike';
 
@@ -20,13 +21,14 @@ export interface ItemState {
   shift: boolean; shifted?: number; // Bitshift unused before the first pick; the target it rotates
   stay?: number[]; // path indices of ports picked without a jump (Loopback v1.0 back through a port): you stand on the port itself
   bounty?: BountyId; rewards: RewardId[]; rep?: Cell; rewind: boolean; back?: Pick<Run, 'axis' | 'idx' | 'free' | 'half'>; charge?: boolean; undone?: number; kept?: number;
+  svc?: SvcState; moved?: number; // Rootkit: the service during this matrix; the last move's length
 }
 export const emptyItems = (): ItemState => ({ worth: [], cuts: [], wild: false, split: false, jump: false, loop: false, mux: false, shift: false, jumps: [], tools: false, rewind: false, rewards: [] });
 
 // What the run brings into the matrix; other modes pass EMPTY_CTX.
-export interface Ctx { items: ItemId[]; daemons: DaemonId[]; ice: IceId[]; lastStart?: number; paint?: Record<string, number> }
+export interface Ctx { items: ItemId[]; daemons: DaemonId[]; ice: IceId[]; lastStart?: number; paint?: Record<string, number>; svc?: { service: Service; cap: number } }
 export const EMPTY_CTX: Ctx = { items: [], daemons: [], ice: [] };
-export const ctxOf = (s: RunState): Ctx => ({ items: s.items, daemons: s.daemons, ice: roomIce(s), lastStart: s.lastStart, paint: s.paint });
+export const ctxOf = (s: RunState): Ctx => ({ items: s.items, daemons: s.daemons, ice: roomIce(s), lastStart: s.lastStart, paint: s.paint, svc: s.service && { service: s.service, cap: serverCap(s.items) } });
 
 export interface Board { puzzle: Puzzle; run: Run; m: ItemState; armed: Tool | null; ctx: Ctx; over: boolean }
 
@@ -144,7 +146,28 @@ export function dealBoard(seed: number, s: RunState): Board {
     rewind: has('rewind'), cuts: cutMarks(seed, puzzle.targets), wild: has('wildcard2'), split: has('split1') || has('split2'), jump: has('bridge') || has('bridge2'),
     loop: has('loopback1') || has('loopback2'), mux: has('mux'), shift: has('bitshift'), bounty: bountyHere(s) ? bountyFor(seed, s.items) : undefined, rewards: rewardsFor(seed, s.daemons),
   };
-  return { puzzle, run: startRun(s), m, armed: null, ctx: ctxOf(s), over: false };
+  const b: Board = { puzzle, run: startRun(s), m, armed: null, ctx: ctxOf(s), over: false };
+  if (b.ctx.svc) { m.svc = newSvcState(s.svcKept); serve(b, 'start'); }
+  return b;
+}
+
+const uploaded = (b: Board) => b.puzzle.targets.filter((t) => contains(b.run.buffer, t)).length;
+// Rootkit: tells the service what happened on the board.
+function serve(b: Board, ev: Ev, up = uploaded(b)): void {
+  const { svc } = b.ctx, { run, m } = b;
+  if (svc && m.svc) fire(svc.service, m.svc, ev, { code: run.buffer.at(-1), len: m.moved ?? 0, empty: b.puzzle.l - run.buffer.length, up }, svc.cap);
+}
+// The matrix is over: the last two events, before it is scored.
+export function endService(b: Board, disconnected: boolean): void {
+  if (disconnected) serve(b, 'dc');
+  serve(b, 'end');
+}
+// The service as it would stand if the matrix ended now; the board keeps its own state.
+export function svcAtEnd(b: Board, disconnected: boolean): SvcState | undefined {
+  if (!b.m.svc || b.over) return b.m.svc;
+  const m = { ...b.m, svc: structuredClone(b.m.svc) };
+  endService({ ...b, m }, disconnected);
+  return m.svc;
 }
 
 // A run matrix's empty run: Corruption sets how long picks burn their neighbours.
@@ -170,6 +193,7 @@ export function applyPick(b: Board, r: number, c: number, alt = false): PickResu
     m.wild = false;
     return 'placed';
   }
+  const was = uploaded(b), from = standAt(b);
   const door = isDoorOpen(b), offLane = !inLane(run, r, c, puzzle), back = tool === 'loop' && !loopAny(b) && portBack(run, puzzle, r, c);
   m.back = { axis: run.axis, idx: run.idx, free: run.free, half: run.half }; // before Mux widens the lane, so Rewind does not hand it back
   if (tool === 'mux') { run.free = standAt(b); m.mux = false; }
@@ -181,16 +205,26 @@ export function applyPick(b: Board, r: number, c: number, alt = false): PickResu
   if (tool === 'jump') m.jump = false;
   if (tool === 'loop') m.loop = false;
   if (puzzle.belt) puzzle.grid[puzzle.belt.row] = beltRow(puzzle.belt.base, run.path.length);
+  m.moved = from && Math.max(Math.abs(from[0] - r), Math.abs(from[1] - c));
+  const up = uploaded(b);
+  serve(b, 'pick');
+  for (let n = was + 1; n <= up; n++) serve(b, 'upload', n);
+  if (up > was && up === puzzle.targets.length) serve(b, 'all');
   return 'picked';
 }
 
 const canUndo = (b: Board) => b.m.rewind && !!b.m.back;
+
+// Rootkit: every target is in, but the service keeps the matrix going.
+export const keepsOpen = (b: Board) => !!b.m.svc?.open;
 
 // A dead end (targets no longer reachable). A run only stops once no remaining target can still be uploaded;
 // the other modes need all of them. An unused Rewind can still undo a dead end, so it keeps the matrix open.
 export function isStuck(b: Board, runMode: boolean): boolean {
   const { run, puzzle } = b;
   if (runMode && canUndo(b)) return false;
+  // "Keep picking" holds a finished matrix open while a pick is left.
+  if (keepsOpen(b)) return run.buffer.length >= puzzle.l || !(reaches(b, null) || hasMoves(b));
   if (!runMode) return !canComplete(run, puzzle);
   const tools = { ...b.m, loopAny: loopAny(b), near: !jumpAny(b), last: standAt(b) };
   return !puzzle.targets.some((t) => !contains(run.buffer, t) && canComplete(run, { ...puzzle, targets: [t] }, undefined, tools));
@@ -199,7 +233,7 @@ export function isStuck(b: Board, runMode: boolean): boolean {
 // An unused Bridge, Loopback, Mux or Rewind can still move when the lane is spent.
 // A Bridge counts only while some cell is in its reach (v1.0 needs a free neighbour of the last pick).
 // A tool counts only while some cell is in its reach (Loopback has nothing to take when the only used cell is a spent **).
-const reaches = (b: Board, armed: Tool) => b.puzzle.grid.some((row, r) => row.some((_, c) => canPick({ ...b, armed }, r, c)));
+const reaches = (b: Board, armed: Tool | null) => b.puzzle.grid.some((row, r) => row.some((_, c) => canPick({ ...b, armed }, r, c)));
 export const loopReady = (b: Board) => b.m.loop && reaches(b, 'loop');
 export const muxReady = (b: Board) => b.m.mux && !b.run.free && reaches(b, 'mux');
 export const hasMoves = (b: Board) => b.run.buffer.length < b.puzzle.l && ((b.m.jump && reaches(b, 'jump')) || loopReady(b) || muxReady(b) || canUndo(b));

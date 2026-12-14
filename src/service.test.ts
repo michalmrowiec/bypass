@@ -88,6 +88,7 @@ describe('service engine', () => {
     const s = play(svcOf([st(['on_all'], ['goon'])]), [['all']]);
     expect(s.open).toBe(true);
     expect(s.lines[0].text).toContain('keep picking');
+    expect(play(svcOf([st(['on_all'], ['goon'])]), [['all', { empty: 0 }]])).toMatchObject({ open: false, lines: [] });
   });
 
   it('stacks on one hook run from top to bottom, then from the left', () => {

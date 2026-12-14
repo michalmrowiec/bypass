@@ -1,10 +1,10 @@
-# BYPASS / Rootrun: co już jest w grze (stan 2026-12-13)
+# BYPASS / Rootrun: co już jest w grze (stan 2026-12-14)
 
 > Jedno źródło prawdy o stanie gry. Liczby pochodzą z `src/roguelike.ts`. Gdy coś się zmieni, popraw tutaj.
 
 ## 1. Tryby
 - `0:daily` (ta sama plansza dla wszystkich w danym dniu, 3 próby zapisane w `bypass:tries`, więc odświeżenie strony ich nie oddaje), `1:training` (5×5 / 6×6 / 7×7) i `2:sprint` (3 / 5 macierzy na czas). Stare tryby, nie ruszamy.
-- `3:run` to tryb roguelike opisany niżej.
+- `3:run` to tryb roguelike opisany niżej (**Contract**). Po zhakowaniu 5 firm otwiera się obok drugi tryb runu, **Rootkit** (sekcja 12); wcześniej, od pierwszej zhakowanej firmy, widać go jako pasek postępu `rootkit.pkg`.
 
 ## 2. Rdzeń
 - Macierz kodów, wybór naprzemiennie wiersz / kolumna, start w górnym wierszu.
@@ -201,3 +201,19 @@ Każda matryca z uploadem gra jeden payload, najwyższy pasujący z listy. Pozio
   - Szybkie testy: `SIM_RUNS`, `SIM_CO=0,2`, `SIM_PROFILES=ghost,cron`, `SIM_BUDGET`.
   - Obsługuje całą zawartość gry przez jej własne reguły: wszystkie itemy, daemony, cele bonusowe z nagrodami (ładunek ×2, stacki, legendary, $, rerolle), rerolle sklepu i wszystkie ICE. Bot widzi tylko to, co gracz: pod Blackout pierwszy pick na ślepo (komórka z Pinga, inaczej kolumna z najwięcej różnymi kodami), pod Encryption gra krok po kroku przez widoczne komórki (a bez postępu odkrywa planszę). Ping kupuje z priorytetem, gdy w kontrakcie jest Blackout. `SIM_SEEALL=1` przywraca bota, który widzi wszystko. Pełny przebieg trwa ok. 3–4 min.
 - **Testy:** `npm test` (tylko `src/`; symulator z `.notes` trzeba wołać osobno). Przechodzą też przed każdym deployem na GitHub Pages.
+
+## 12. Tryb Rootkit
+- Te same firmy, pokoje, ICE, daemony i itemy co w Contract, zawsze na wejściu #1. Osobne rekordy (`rootkit/<firma>`); wygrana nie odblokowuje firm ani wejść.
+- Run zaczyna się ze **Server blade v1** w racku. Serwera nie da się sprzedać, ulepszenia są w sklepie: v1 / v2 / v3 = 40 / 60 / 100% CPU, 2U / 2U / 3U, v2 za $5, v3 za $7. Zajmuje sloty racka, dlatego rack ma na starcie 2 sloty więcej.
+- Na serwerze działa **service**: program „gdy X, to Y” z bloczków. Układa się go przed runem i w każdym sklepie („edit service ›”), w trakcie matrycy można go tylko przeczytać (klik w serwer w racku).
+- **Bloczki** (`BLOCKS` w `src/service.ts`, wszystkie dostępne od początku, 1 punkt = 2% CPU, kolejna kopia tego samego bloczka kosztuje o połowę więcej):
+  - haki: start matrycy, wybór pola, upload targetu, komplet targetów, Disconnect, koniec matrycy;
+  - warunki: kod, długość ruchu, liczba uploadów, puste sloty bufora, „co n-ty raz”, wartość licznika;
+  - akcje: +5 data, +0,1 boost; „double the next block”;
+  - liczniki: `count` (na matrycę), sejf (na pokój), +0,05 boost albo +2 data za punkt podłączonego licznika;
+  - zasada „matrix won't end: keep picking”: po komplecie gra się dalej, do pełnego bufora, braku ruchu albo Disconnect (dla daemonów to zwykły koniec, nie Disconnect).
+- Pod hakiem „when you pick a cell” najpierw musi stać warunek. Każdy efekt odpala się najwyżej 5 razy na matrycę.
+- Kolejność zdarzeń po wyborze: pole → upload (raz na target) → komplet → koniec. „When a matrix ends” działa tuż przed wynikiem, więc podgląd wyniku już go liczy.
+- Rewind nie cofa tego, co service już zrobił.
+- Rachunek ma wiersz `service`, konsola linie `svc›`.
+- Kod: `src/service.ts` (silnik, bez DOM), `src/serviceEditor.ts` (edytor). Symulator jeszcze nie zna tego trybu.

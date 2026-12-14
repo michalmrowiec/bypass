@@ -117,9 +117,8 @@ Nowy efekt na matrycy dostaje **nowy, wolny kolor** albo wyraźny tag.
 - **Cannibal** (rare): przejmuje na stałe część wartości sprzedanego albo wymienionego daemona;
 - tajne payloady (np. twin, mono, palindrome): układy normalnie nieosiągalne, dostępne tylko przez itemy i daemony.
 
-**Tryb Rootkit** (zaprojektowany 2026-12-14, następny duży krok):
-- osobny tryb runu obok zwykłego (Contract), otwarty po zhakowaniu 5 firm na wejściu #1;
-- w racku stoi **Server blade**, a na nim *service*: program „gdy X, to Y” składany z bloczków (haki, warunki, akcje, liczniki łączone kablem), ograniczony przez CPU serwera;
+**Tryb Rootkit** (v1 zbudowana 2026-12-14, opis w GAME_STATE §12). Zasady na dalsze bloczki:
+- poza v1, do dołożenia: +$1, undo 2 picks, alias kodu, oznaczanie pól, +1 slot bufora, osłabienie ICE, nowe bloczki zdobywane w runie, wejścia #2 i dalsze, profil bota w symulatorze;
 - podział ról: daemony liczą wynik, itemy zmieniają matrycę, service reaguje na zdarzenia i potrafi podmienić zasadę (np. „Disconnect won't end: undo 2 picks”);
 - „when a matrix ends” działa tuż przed wynikiem i łapie każde zakończenie; nieużyta podmiana Disconnecta trzyma ślepy zaułek otwarty od 1 wgranego targetu, jak Rewind;
 - efekty bloczków tylko dodają możliwości, żeby gwarancja rozwiązywalności została.

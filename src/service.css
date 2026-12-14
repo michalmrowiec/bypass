@@ -1,0 +1,99 @@
+/* Rootkit's service editor (serviceEditor.ts): a full-window dialog. --c is the block's category colour, --rc a counter's wire. */
+.c-hook{--c:#ffb547}.c-cond{--c:#4fc8ff}.c-act{--c:#5af2a8}.c-mod{--c:#ff9ee8}.c-rule{--c:#ff8a4c}.c-reg{--c:#b9a6ff}
+
+.result.modal.svcEd{max-width:none;width:100%;height:calc(100dvh - 32px);margin:0;padding:0;gap:0;overflow:hidden}
+.svcRoot{flex:1;min-height:0;display:flex;flex-direction:column}
+.svcHead{display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px;padding:10px 16px;border-bottom:1px solid var(--line)}
+.svcFile{color:var(--muted);font-size:13px}
+.svcFile b{color:var(--ink);font-weight:600}
+.svcGrow{flex:1}
+.svcCpu{display:flex;align-items:center;gap:10px;font-size:13px;color:var(--muted)}
+.svcCpu b{color:var(--ink);white-space:nowrap}
+.svcBar{position:relative;width:120px;height:10px;border-radius:5px;background:#0c0e10;overflow:hidden}
+.svcBar i{display:block;height:100%;background:var(--mint);transition:width .25s,background .25s}
+.svcBar s{position:absolute;inset:0 0 0 auto;background:repeating-linear-gradient(135deg,#2a3542 0 4px,#121a23 4px 8px)}
+.svcCpu.hi i{background:#ffb547}
+.svcCpu.over i{background:var(--bad)}
+.svcCpu.over b{color:var(--bad)}
+.svcHead select.btn{background:var(--panel);cursor:var(--hit)}
+.svcHead :disabled{opacity:.4;cursor:var(--cur)}
+
+.svcApp{flex:1;min-height:0;display:grid;grid-template-columns:250px minmax(0,1fr) 310px}
+#svcPal,#svcSide{overflow-y:auto;padding:14px;display:flex;flex-direction:column;gap:14px}
+#svcPal{border-right:1px solid var(--line)}
+#svcPal.bin{background:color-mix(in srgb,var(--bad) 7%,transparent)} /* a block dropped here is deleted */
+#svcSide{border-left:1px solid var(--line);gap:18px}
+#svcSide h3,.svcGrp h3{margin:0 0 6px;font-size:13px;color:var(--c,var(--ink))}
+.svcGrp{display:flex;flex-direction:column;gap:6px}
+.svcPi{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 10px;font:inherit;font-size:12px;line-height:1.4;text-align:left;color:var(--ink);border:1px solid var(--c);border-radius:5px;
+  background:color-mix(in srgb,var(--c) 12%,#0b1219);cursor:var(--grab);touch-action:pan-y;user-select:none}
+.svcPi.hook{border-radius:12px 12px 5px 5px}
+.svcPi.rule{border-style:dashed}
+.svcPi:is(:hover,:focus-visible){background:color-mix(in srgb,var(--c) 22%,#0b1219)}
+.svcPi i{font-style:normal;white-space:nowrap;color:var(--muted)}
+.svcPi[aria-disabled='true']{opacity:.35}
+.svcPi .ic{margin-right:6px;vertical-align:-3px}
+.svcEd .ic{width:15px;height:15px;flex:none;fill:none;stroke:var(--c);stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+
+#svcWrap{position:relative;overflow:hidden;touch-action:none;cursor:var(--grab);background:radial-gradient(#252c32 1px,transparent 1px) 0 0/22px 22px,var(--bg)}
+#svcCv{position:absolute;left:0;top:0;width:0;height:0;transform-origin:0 0}
+#svcWires{position:absolute;left:0;top:0;width:1px;height:1px;overflow:visible;pointer-events:none}
+#svcWires path{fill:none}
+#svcWires .wire{stroke-width:2.5;opacity:.9}
+#svcWires .pull{stroke-dasharray:6 5}
+#svcWires .hit{stroke:transparent;stroke-width:16;pointer-events:stroke;cursor:var(--hit)}
+#svcWires .hit:hover+.wire{stroke:var(--bad)!important}
+.svcEmpty{position:absolute;inset:0;margin:auto!important;height:max-content;text-align:center;color:var(--muted);pointer-events:none}
+.svcView{position:absolute;right:12px;bottom:12px;display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted)}
+.svcView .btn{background:var(--panel)}
+
+.svcStack{position:absolute;width:max-content;user-select:none}
+.svcStack.loose{opacity:.55}
+.svcStack.drag{z-index:2;opacity:1;filter:drop-shadow(0 12px 22px rgba(0,0,0,.6))}
+.svcTag{font-size:11px;color:var(--muted);margin:0 0 2px 2px}
+.svcBlk{position:relative;display:flex;align-items:center;gap:6px;width:max-content;min-width:200px;margin-top:5px;padding:9px 12px;border-radius:6px;border:1px solid var(--c);font-size:13px;white-space:nowrap;cursor:var(--grab);
+  background:linear-gradient(180deg,color-mix(in srgb,var(--c) 24%,#0e1620),color-mix(in srgb,var(--c) 9%,#0a1017));box-shadow:inset 0 1px 0 rgba(255,255,255,.09),0 4px 14px rgba(0,0,0,.4);transition:box-shadow .15s}
+.svcBlk::after{content:'';position:absolute;left:18px;bottom:-6px;width:18px;height:6px;border-radius:0 0 4px 4px;background:var(--c);opacity:.85;z-index:1}
+.svcBlk.hook{border-radius:16px 16px 6px 6px;padding-top:13px;margin-top:0}
+.svcBlk.mod{border-radius:14px}
+.svcBlk.rule{border-style:dashed}
+.svcBlk:hover{box-shadow:inset 0 1px 0 rgba(255,255,255,.12),0 0 0 1px var(--c)}
+.svcBlk.sel{outline:none;box-shadow:inset 0 1px 0 rgba(255,255,255,.12),0 0 0 2px var(--c),0 0 20px color-mix(in srgb,var(--c) 35%,transparent)}
+.svcBlk.snap::before{content:'';position:absolute;left:-2px;right:-2px;bottom:-11px;height:3px;border-radius:2px;background:var(--mint);box-shadow:0 0 12px var(--mint)}
+.svcBlk.snap.bad::before{background:var(--bad);box-shadow:0 0 12px var(--bad)}
+.svcBlk select{font:inherit;font-size:12px;color:#fff;background:#060a0f;border:1px solid color-mix(in srgb,var(--c) 55%,#000);border-radius:4px;padding:3px 5px;cursor:var(--hit)}
+.svcBlk .x2{padding:0 6px;border-radius:9px;background:#ff9ee8;color:#1a0d17;font-size:11px;font-weight:700}
+.svcBlk .reg{margin-left:6px;padding:1px 7px;border-radius:9px;border:1px solid var(--rc);color:var(--rc);font-size:11px;font-weight:700}
+.port{position:absolute;top:50%;width:14px;height:14px;margin-top:-7px;padding:0;border-radius:50%;border:2px solid var(--rc,#6b7c8d);background:#060a0f;cursor:var(--hit);z-index:2}
+.port::before{content:'';position:absolute;inset:-13px} /* a finger-sized target */
+.port.on{background:var(--rc)}
+.port.in{left:-8px}
+.port.out{right:-8px}
+.port.wait{box-shadow:0 0 0 4px color-mix(in srgb,var(--rc) 45%,transparent)}
+
+#svcHelp{padding:10px 12px;border-radius:5px;background:var(--bg);font-size:12px;line-height:1.6;min-height:110px}
+#svcHelp b{color:var(--mint)}
+#svcHelp.bad b{color:var(--bad)}
+#svcHelp small{color:var(--muted)}
+.svcRules{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:8px}
+.svcRules li{padding:9px 11px;border-radius:5px;background:var(--bg);border-left:3px solid var(--mint);font-size:12px;line-height:1.55}
+.svcRules .warn{border-left-color:#ffb547;color:#ffd9a0}
+.svcRules .idle{border-left-color:#3a4a5a;color:var(--muted)}
+.svcRules .over{border-left-color:var(--bad);color:var(--bad)}
+
+/* Phones and narrow windows: the palette is a strip on top, the rules sit under the canvas. */
+@media (max-width:900px){
+  .result.modal.svcEd{height:calc(100dvh - 12px)}
+  .overlay:has(>.svcEd){padding:6px}
+  .svcHead{padding:8px 10px}
+  .svcFile,.svcGrow{display:none}
+  .svcBar{width:70px}
+  .svcApp{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) 30%}
+  #svcPal{flex-direction:row;overflow:auto hidden;padding:8px;border-right:0;border-bottom:1px solid var(--line)}
+  .svcGrp{flex-direction:row;align-items:center}
+  .svcGrp h3{display:none}
+  .svcPi{touch-action:pan-x;white-space:nowrap;min-height:40px}
+  #svcSide{border-left:0;border-top:1px solid var(--line);padding:10px;gap:10px}
+  #svcHelp{min-height:0}
+}
+@media (prefers-reduced-motion:reduce){.svcBar i,.svcBlk{transition:none}}

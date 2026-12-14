@@ -7,10 +7,12 @@ import { gear, DATA_PATHS } from './gear';
 import { hacker, logo } from './logos';
 import { commsHtml, hideSudo, ICE_GIST, say, setSudo, sudoSave, type SudoId } from './sudo';
 import {
-  applyPick, canPick, cellView, replayRoute, ctxOf, dealBoard, hasMoves, isStuck, jumpAny, loopAny, playStep, stepOk, toolReady, SCRIPT_TOOLS, rewind, startRun, EMPTY_CTX, emptyItems, isBlackout, isDoorOpen, isEncrypted, TOOLS, type Board, type ItemState, type Step, type Tool,
+  applyPick, canPick, cellView, replayRoute, endService, keepsOpen, svcAtEnd, ctxOf, dealBoard, hasMoves, isStuck, jumpAny, loopAny, playStep, stepOk, toolReady, SCRIPT_TOOLS, rewind, startRun, EMPTY_CTX, emptyItems, isBlackout, isDoorOpen, isEncrypted, TOOLS, type Board, type ItemState, type Step, type Tool,
 } from './matrix';
+import { cleanService, compileRules, cpuOf, blocksOf, regName, BLOCKS } from './service';
+import { editorHtml, mountEditor } from './serviceEditor';
 import {
-  buy, verOf, canExitRoom, exitRoom, exitCredit, EXIT_FULL_CREDIT, coverage, ROTATE_DATA, thumbData, prioId, firstTarget, PRIO_MULT, played, DAEMON_SLOTS, daemonSlots, DAEMONS, SLOTS_PER_CREDIT, IDLE_CAP, DATA_BY_LEN, finishMatrix, forSale, ITEMS, movePreview, newRunState, nextSection,
+  isServer, serverCap, ROOTKIT_NEEDS, buy, verOf, canExitRoom, exitRoom, exitCredit, EXIT_FULL_CREDIT, coverage, ROTATE_DATA, thumbData, prioId, firstTarget, PRIO_MULT, played, DAEMON_SLOTS, daemonSlots, DAEMONS, SLOTS_PER_CREDIT, IDLE_CAP, DATA_BY_LEN, finishMatrix, forSale, ITEMS, movePreview, newRunState, nextSection,
   burnOf, COMPANIES, companyOpen, isBoss, LOOPS, PATCH_COVER, PATCH_DOUBLE, overtimeCarry, quota, QUOTA_GROWTH, growthOf, revealed, roomIce, sections, ICE, nodeData, offerPacks, type DaemonPack, rerollCost, swapCost, swapDaemon, scopeOf, streakOf, rarityOf, BOUNTIES, bountySpots, bountyMet, travelledOf, claimReward, BOUNTY_STACKS, REWARDS, rewardText, type BountyId, type RewardId, restartMatrix, RACK_MAX, slotCost, rackFull, unitsOf, usedSlots, sellFor, sellValue, olderVersions, sell, canSell, buySlot, scoreMatrix, sectionMatrix, splitTarget, rotateTarget, canSnapshot, takeSnapshot, nextSeed, canSplit, SPLIT_MIN, stockShop, lockItem,
   logEvent, dmnFile, bonusKey, shareSquares, PAYLOADS, payloadFor, payLevel, payEffect, payFile, payBase, COMPILE_EVERY, setHotkey, rechargeUps, UPS_BATTERY, migratePayloads, buyZip, pickZip, zipSold, ZIP_PRICE, entryOf, entriesOpen, entryKey, needsStartChoice, setBossIce, setMiner, minerIdle, canDisconnect, ZIP_PICKS, type PayloadId, type Company, type Entry, type Patch, type Preview, type DaemonId, type Effect, type IceId, type ItemId, type MatrixCtx, type RunState, type Score,
 } from './roguelike';
@@ -49,7 +51,7 @@ let offer: DaemonId[] = [];
 let endWhy = ''; // why a run matrix ended on its own
 // Run save: R at the last checkpoint, the screen to reopen, and the current matrix's actions, replayed on the same deal.
 type Act = { r: number; c: number; t?: Tool; a?: 1 } | { s: number; at?: number } | { b: number } | { d: 1 } | { w: 1 } | { x: 1 } | { m: 'pool' | 'idle' };
-type RunScreen = 'intro' | 'matrix' | 'patch' | 'offer' | 'shop';
+type RunScreen = 'service' | 'intro' | 'matrix' | 'patch' | 'offer' | 'shop';
 interface SavedRun { v: number; R: RunState; screen: RunScreen; patch?: Patch; log: Act[] }
 const RUN_V = 2; // bump when RunState changes shape; older saves are dropped
 let cur: SavedRun | null = null, replaying = false;
@@ -164,6 +166,7 @@ function finale(): Promise<void> {
 // One log line for the terminal: uploads in the done colour, threats (ICE, disconnect, failures) in pink.
 function termLine(e: string) {
   const esc = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+  if (e.startsWith('svc')) return "<div class='" + (e.startsWith('svc›') ? 'svc' : 'svcdim') + "'>" + esc(e) + '</div>';
   const bad = /disconnect|ICE|failed|missed|honeypot/.test(e) ? ' bad' : '';
   const at = e.indexOf(' · upload ');
   return "<div class='" + bad + "'>" + (at < 0 ? esc(e) : esc(e.slice(0, at)) + "<span class='ok'>" + esc(e.slice(at)) + '</span>') + '</div>';
@@ -542,15 +545,16 @@ function render() {
   applyCross();
 }
 
-const runCtx = (): MatrixCtx =>
-  ({ buf: S.run.buffer, path: S.run.path, targets: S.puzzle.targets, l: S.puzzle.l, n: S.puzzle.grid.length, ports: S.puzzle.ports, mask: S.puzzle.mask, grid: S.puzzle.grid, stay: M.stay, worth: M.worth, nodes: M.nodes, cash: M.cash, trap: M.trap, jumps: M.jumps,
+// disconnecting: count the service's Disconnect programs in as well.
+const runCtx = (disconnecting = false): MatrixCtx =>
+  ({ svc: M.svc && svcAtEnd(B(), disconnecting), buf: S.run.buffer, path: S.run.path, targets: S.puzzle.targets, l: S.puzzle.l, n: S.puzzle.grid.length, ports: S.puzzle.ports, mask: S.puzzle.mask, grid: S.puzzle.grid, stay: M.stay, worth: M.worth, nodes: M.nodes, cash: M.cash, trap: M.trap, jumps: M.jumps,
     par: S.puzzle.path?.length, tools: M.tools, bounty: M.bounty, charge: M.charge, live: !S.over });
 
 // Data shows the live total with the current matrix's score; once the matrix is over it is banked in R.data.
 function runStatus() {
-  const live = S.over ? 0 : scoreMatrix(runCtx(), R).total;
+  const live = S.over ? 0 : scoreMatrix(runCtx(true), R).total;
   // Ending early keeps the empty slots, which pay credits.
-  const empty = S.puzzle.l - S.run.buffer.length, silent = R.daemons.includes('silent');
+  const empty = S.puzzle.l - S.run.buffer.length, silent = R.daemons.includes('silent') && !keepsOpen(B()); // after "keep picking" it is a plain ending
   const slots = minerIdle(R) ? Math.min(IDLE_CAP, Math.floor(empty / SLOTS_PER_CREDIT)) : 0, pay = slots + (silent ? 2 : 0);
   if (S.over || !canDisconnect(R)) return '';
   const tip = live ? 'Ends the matrix now and banks ' + live + ' data.' + (minerIdle(R) ? ' Credit chip idle · ' + empty + ' empty buffer slots: +$1 per ' + SLOTS_PER_CREDIT + ' (max $' + IDLE_CAP + ') = +$' + slots + '.' : '')
@@ -795,7 +799,7 @@ const MATERIAL: Partial<Record<ItemId, 'pcb' | 'anod' | 'steel' | 'net'>> = {
   datanode: 'anod', datanode2: 'anod', datanode3: 'anod', thumb: 'anod', thumb2: 'anod', thumb3: 'anod', chip: 'anod', sim: 'anod',
   wildcard1: 'steel', wildcard2: 'steel', shortkey: 'steel', sidedoor: 'steel', repeater: 'steel', glob: 'steel', heatsink: 'steel', rewind: 'steel',
   bridge: 'net', bridge2: 'net', ping: 'net', mux: 'net', split1: 'net', split2: 'net', loopback1: 'net', loopback2: 'net',
-  nullpad: 'pcb', ups: 'pcb', compiler: 'pcb', overclock: 'pcb', overclock2: 'pcb', ziptie: 'net', bitshift: 'net', hotkey: 'steel', hotkey2: 'steel', exploit: 'anod', exploit2: 'anod', snapshot: 'anod',
+  server1: 'anod', server2: 'anod', server3: 'anod', nullpad: 'pcb', ups: 'pcb', compiler: 'pcb', overclock: 'pcb', overclock2: 'pcb', ziptie: 'net', bitshift: 'net', hotkey: 'steel', hotkey2: 'steel', exploit: 'anod', exploit2: 'anod', snapshot: 'anod',
 };
 const MARK: Partial<Record<ItemId, string>> = {
   wildcard1: 'var(--pink)', wildcard2: 'var(--pink)', glob: 'var(--pink)', repeater: 'var(--violet)',
@@ -861,7 +865,7 @@ function renderDaemons() {
       : t === 'loop' ? 'armed · click a lit used cell' : t === 'mux' ? 'armed · pick in your line or across it' : 'armed · click a free cell';
     const mhint = miner && (miner.free ? 'mode ' + miner.mode + ' · click to switch to ' + (miner.mode === 'pool' ? 'idle' : 'pool') : 'mode ' + miner.mode + ' · locked until this matrix ends');
     return { id, t, ready, miner, cut: inScript, st: on ? 'armed' : ready ? 'ready' : id === 'ups' && drained ? 'spent' : !t ? 'online' : !spent ? 'waiting' : used ? 'spent' : 'unused',
-      spec: '<b>&gt; ' + it.name.toLowerCase().replace(/ /g, '_') + (verOf(id) && '_v' + verOf(id)) + '</b> ' + rich(it.text) + (hint || mhint ? ' · <b>' + (hint || mhint) + '</b>' : '')
+      spec: '<b>&gt; ' + it.name.toLowerCase().replace(/ /g, '_') + (verOf(id) && '_v' + verOf(id)) + '</b> ' + (isServer(id) ? svcTag() + ' · <b>click to read the service</b>' : rich(it.text)) + (hint || mhint ? ' · <b>' + (hint || mhint) + '</b>' : '')
         + (id === 'socket' && hosted ? ' · <b>hosts ' + DAEMONS[hosted].name + '</b>' : '') + (id.startsWith('hotkey') && R.hotkey ? ' · <b>bound to ' + payFile(R.hotkey) + '</b>' : '')
         + (id === 'compiler' && cpl ? ' · <b>' + (cpl.up ? payFile(cpl.id) + ' compiled to Lv' + payBase(R, cpl.id) : payFile(cpl.id) + ' ' + cpl.n + '/' + COMPILE_EVERY + ' plays to the next level') + '</b>' : '') };
   });
@@ -873,9 +877,9 @@ function renderDaemons() {
   // screw heads at fixed pseudo-random angles per slot, so a re-render never turns them
   const scr = (i: number, k: number) => "<i class='scr' style='transform:rotate(" + (i * 37 + k * 53) % 90 + "deg)'></i>";
   const rail = (n: number) => "<span class='rail'>" + String(n).padStart(2, '0') + '</span>';
-  // Slot index -> module; a 2U module takes its slot and the next one (its second slot only draws rails).
+  // Slot index -> module; a 2U or 3U module takes its slot and the next ones (they only draw rails).
   const bays: (typeof units[number] | 'tail' | undefined)[] = [];
-  for (const u of units) { bays.push(u); if (unitsOf(u.id) === 2) bays.push('tail'); }
+  for (const u of units) { bays.push(u); for (let k = 1; k < unitsOf(u.id); k++) bays.push('tail'); }
   $('items').innerHTML = '<header><span>hw rack</span><span>' + usedSlots(R) + '/' + R.rack + 'U</span></header>'
     // The full rack is always on show: owned slots without a module are open bays, the rest keep their blanking plates.
     + Array.from({ length: Math.max(RACK_MAX, bays.length) }, (_, i) => {
@@ -884,11 +888,11 @@ function renderDaemons() {
       if (!u && i < R.rack) return rail(i + 1) + "<div class='unit bay' aria-hidden='true'><span>empty bay</span></div>" + rail(i + 1);
       if (!u) return rail(i + 1) + "<div class='unit blank' tabindex='0' aria-label='Locked rack slot'>" + scr(i, 0) + "<i class='vent'></i>"
         + "<span class='lock'>locked</span><i class='vent'></i>" + scr(i, 1) + '</div>' + rail(i + 1);
-      const it = ITEMS[u.id], tag = u.ready || u.miner?.free || u.cut ? 'button' : 'div';
-      return rail(i + 1) + '<' + tag + " class='unit hw " + (unitsOf(u.id) === 2 ? 'u2 ' : '') + (u.id === 'ups' && drained ? 'drained ' : '') + (u.id === 'compiler' && cpl?.up ? 'lvup ' : '') + u.st + (u.t === 'wild' || u.t === 'split' || u.t === 'shift' || u.t === 'sim' ? ' pre' : '') + (u.miner ? ' miner ' + u.miner.mode : '') + (MATERIAL[u.id] ? ' m-' + MATERIAL[u.id] : '') + "'"
-        + (MARK[u.id] ? " style='--k:" + MARK[u.id] + "'" : '') + (u.ready ? " data-tool='" + u.t + "'" : u.miner?.free ? " data-miner='1'" : u.cut ? " data-cut='" + u.t + "'" : " tabindex='0'")
+      const it = ITEMS[u.id], tag = u.ready || u.miner?.free || u.cut || isServer(u.id) ? 'button' : 'div';
+      return rail(i + 1) + '<' + tag + " class='unit hw " + (unitsOf(u.id) > 1 ? 'u2 ' : '') + (unitsOf(u.id) === 3 ? 'u3 ' : '') + (u.id === 'ups' && drained ? 'drained ' : '') + (u.id === 'compiler' && cpl?.up ? 'lvup ' : '') + u.st + (u.t === 'wild' || u.t === 'split' || u.t === 'shift' || u.t === 'sim' ? ' pre' : '') + (u.miner ? ' miner ' + u.miner.mode : '') + (MATERIAL[u.id] ? ' m-' + MATERIAL[u.id] : '') + "'"
+        + (MARK[u.id] ? " style='--k:" + MARK[u.id] + "'" : '') + (u.ready ? " data-tool='" + u.t + "'" : u.miner?.free ? " data-miner='1'" : u.cut ? " data-cut='" + u.t + "'" : isServer(u.id) ? " data-service='1'" : " tabindex='0'")
         + " aria-label='" + it.name + (verOf(u.id) && ' v' + verOf(u.id)) + ', ' + u.st + ': ' + it.text + "'>" + (MARK[u.id] ? "<i class='strip'></i>" : '') + scr(i, 0) + gear(u.id, true)
-        + "<span class='nm'><b>" + it.name + (it.ver === '1.0' && verOf(u.id) ? ' <small>v' + it.ver + '</small>' : '') + '</b><small><span>' + (u.id === 'socket' && hosted ? '▸ ' + DAEMONS[hosted].name : u.id.startsWith('hotkey') && R.hotkey ? '▸ ' + payFile(R.hotkey) : u.id === 'compiler' && cplTag ? cplTag : it.kind) + '</span>' + (u.t ? '<em>· ' + u.st + '</em>' : u.miner ? '<em>· ' + u.miner.mode + '</em>' : '')
+        + "<span class='nm'><b>" + it.name + (it.ver === '1.0' && verOf(u.id) ? ' <small>v' + it.ver + '</small>' : '') + '</b><small><span>' + (u.id === 'socket' && hosted ? '▸ ' + DAEMONS[hosted].name : u.id.startsWith('hotkey') && R.hotkey ? '▸ ' + payFile(R.hotkey) : u.id === 'compiler' && cplTag ? cplTag : isServer(u.id) ? svcTag() : it.kind) + '</span>' + (u.t ? '<em>· ' + u.st + '</em>' : u.miner ? '<em>· ' + u.miner.mode + '</em>' : '')
         + '</small></span>' + (it.ver !== '1.0' ? "<i class='vplate v" + parseInt(it.ver) + "'>v" + parseInt(it.ver) + '</i>' : '') + "<i class='led'></i>" + scr(i, 1) + '</' + tag + '>' + rail(i + 1);
     }).join('') + "<p class='lcd' id='lcd'>" + lcd + '</p>';
   const use = (tool: string) => {
@@ -917,6 +921,7 @@ function renderDaemons() {
     el.onpointerleave = el.onblur = hide;
     if (el.dataset.tool) el.onclick = () => use(el.dataset.tool!);
     if (el.dataset.cut) el.onclick = () => { plan = plan.slice(0, plan.findIndex((s) => s[3] === el.dataset.cut)); render(); };
+    if (el.dataset.service) el.onclick = showService;
     if (el.dataset.miner) el.onclick = () => { const m = R.miner === 'idle' ? 'pool' : 'idle'; setMiner(R, m); logAct({ m }); render(); };
   });
   // A locked slot tells its price; slots are bought in order, one per shop click.
@@ -1052,7 +1057,7 @@ function showCatalog(back?: (() => void) | null) {
   const fams = [...new Set(Object.values(DAEMONS).map((d) => d.family))], rank = ['common', 'rare', 'legendary'];
   const ds = (Object.keys(DAEMONS) as DaemonId[]).sort((a, b) => fams.indexOf(DAEMONS[a].family) - fams.indexOf(DAEMONS[b].family)
     || rank.indexOf(rarityOf(a)) - rank.indexOf(rarityOf(b)));
-  const its = Object.keys(ITEMS) as ItemId[];
+  const its = (Object.keys(ITEMS) as ItemId[]).filter((id) => R.mode || !isServer(id));
   const dev = import.meta.env.DEV; // dev server only: the catalog doubles as a cheat panel
   const tag = dev ? 'button' : 'div';
   const tab = (t: typeof catalogTab) => "<button class='btn' id='tab-" + t + "' aria-pressed='" + (catalogTab === t) + "'>" + t + '</button>';
@@ -1132,7 +1137,7 @@ function roomSummary(bill: Score, credits: string) {
 // End of the run, won or lost: rooms by iteration, totals, the build, and the company record.
 function runSummary(won: boolean, bill: Score, credits: string) {
   const co = COMPANIES[R.company], total = R.total ?? 0, ms = R.ms ?? 0;
-  const key = entryKey(co, entryOf(R).id), prev = bestRun(key), fresh = recordBest(key, { data: total, ms, won });
+  const key = R.mode ? R.mode + '/' + co.id : entryKey(co, entryOf(R).id), prev = bestRun(key), fresh = recordBest(key, { data: total, ms, won });
   // ×quota per room shows where the run was loose or tight.
   const rows = (R.log ?? []).map(([loop, room, data]) => {
     const goal = quota({ ...R, loop }, room);
@@ -1201,6 +1206,7 @@ const billHtml = (sc: Score) => "<table class='calc'><tr><td>targets</td><td><sp
   + (sc.pay ? '<tr><td>' + payName(sc.pay[0], sc.pay[1]) + '</td><td>' + (fmtEffect(sc.pay[2]) || "<span class='meta'>—</span>") + '</td></tr>' : '')
   + sc.fired.map(([id, e]) => '<tr><td>' + dmnName(id) + '</td><td>' + fmtEffect(e) + '</td></tr>').join('')
   + sc.gear.map(([id, e]) => "<tr><td><span class='gname'>" + ITEMS[id].name + '</span></td><td>' + fmtEffect(e) + '</td></tr>').join('')
+  + (sc.svc ? "<tr><td><span class='svc'>service</span></td><td>" + fmtEffect(sc.svc) + '</td></tr>' : '')
   + sc.ice.map(([id, e]) => "<tr><td><i class='iceTag'>" + ICE[id].name + '</i></td><td>' + fmtEffect(e) + '</td></tr>').join('')
   + (sc.charge ? '<tr><td>×2 data charge</td><td>' + fmtEffect({ mult: 2 }) + '</td></tr>' : '') + '</table>';
 
@@ -1230,8 +1236,15 @@ function fold(box: HTMLElement) {
 }
 
 // What the player owns, shown beside offers and the shop: daemons folded like in play, then rack modules with their art.
+// Rootkit: the service's CPU use and its counters, for the rack unit.
+const svcTag = () => {
+  const svc = R.service!, regs = blocksOf(svc).filter((b) => BLOCKS[b.t].write).sort((a, b) => a.n! - b.n!).map((b) => regName(b) + ' ' + +(M.svc?.vals[b.id] ?? 0));
+  return 'cpu ' + cpuOf(svc) + '%/' + serverCap(R.items) + '%' + (regs.length ? ' · ' + regs.join(' · ') : '');
+};
+const serverChip = (id: ItemId, shop: boolean) => '<' + (shop ? "button id='editService'" : 'span') + " class='chip mod' data-tip='" + ITEMS[id].text + "'>" + gear(id) + '<b>' + ITEMS[id].name
+  + ' <small>v' + verOf(id) + ' · cpu ' + cpuOf(R.service!) + '%/' + serverCap(R.items) + '%</small></b>' + (shop ? "<i class='edit'>edit service ›</i></button>" : '</span>');
 const owned = (shop = false) => {
-  const mod = (id: ItemId) => { const sale = shop && canSell(R, id); return '<' + (sale ? "button data-sell='" + id + "'" : 'span') + " class='chip mod" + (id === 'ups' && R.upsUsed ? ' drained' : '') + "' data-tip='" + ITEMS[id].text + (shop && !sale ? ' · locked by the entry: cannot be sold' : '') + "'>" + gear(id) + '<b>'
+  const mod = (id: ItemId) => { if (isServer(id)) return serverChip(id, shop); const sale = shop && canSell(R, id); return '<' + (sale ? "button data-sell='" + id + "'" : 'span') + " class='chip mod" + (id === 'ups' && R.upsUsed ? ' drained' : '') + "' data-tip='" + ITEMS[id].text + (shop && !sale ? ' · locked by the entry: cannot be sold' : '') + "'>" + gear(id) + '<b>'
     + ITEMS[id].name + ' <small>' + [verOf(id) && 'v' + verOf(id), id === 'chip' && (R.miner ?? 'pool')].filter(Boolean).join(' · ') + '</small></b>' + (sale ? "<i class='sell'>sell · " + money(sellFor(R, id)) + '</i></button>' : '</span>'); };
   return "<div class='owned'><p class='meta'>your daemons · " + R.daemons.length + '/' + daemonSlots(R) + "</p><div class='dlist dfold'>"
     + (R.daemons.map((id, i) => card(id, i, 'div', daemonText(id), dfoot(id))).join('') || "<span class='chip none'>no daemons yet</span>")
@@ -1323,6 +1336,7 @@ function showShop(restock = true) {
   fold($('modalBox').querySelector('.dfold')!);
   $('shopCatalog').onclick = () => showCatalog(() => showShop(false));
   $('viewMatrix').onclick = () => peek(true);
+  document.getElementById('editService')?.addEventListener('click', () => editService('‹ Back to the shop', () => showShop(false), true));
   $('modalBox').querySelectorAll<HTMLElement>('.shelf .ware').forEach((b, i) => {
     b.onclick = () => { if (buy(R, R.shelf[i])) showShop(false); };
   });
@@ -1519,7 +1533,7 @@ const iceTags = (ids: IceId[], fresh: IceId[] = []) => ids.map((id) => "<i class
 const FIRM_SLOTS = 5;
 // Entries are numbered in unlock order: "#2 Courier tablet".
 const entryTitle = (co: Company, e: Entry) => '#' + (co.entries.indexOf(e) + 1) + ' ' + e.name;
-const runName = () => COMPANIES[R.company].name + ' · ' + entryTitle(COMPANIES[R.company], entryOf(R));
+const runName = () => (R.mode ? 'Rootkit · ' : '') + COMPANIES[R.company].name + ' · ' + entryTitle(COMPANIES[R.company], entryOf(R));
 // What the entry changes, for its tag in the contract pane.
 const entryTip = (e: Entry) => (e.traits.length ? e.traits.map((x) => '• ' + x).join('\n') : 'Standard entry: no changes.');
 const entryLine = (e: Entry) => e.traits.join(' · ');
@@ -1570,8 +1584,8 @@ const firmCard = (co: Company | undefined, i: number) => {
   const need = COMPANIES[i - 1]?.name ?? '';
   const lock = "<span class='flock'>locked · breach " + need + ' to unlock</span>';
   const won = co && breached().includes(co.id) ? "<span class='fwon'>breached</span>" : '';
-  const best = co && bestRun(co.id);
-  const front = co ? face('front', won + logo(co.id) + '<b>' + co.name + '</b><p>' + co.text + '</p>'
+  const best = co && bestRun(runMode ? runMode + '/' + co.id : co.id);
+  const front = co ? face('front', (runMode ? '' : won) + logo(co.id) + '<b>' + co.name + '</b><p>' + co.text + '</p>'
     + (best ? "<span class='fbest'>best " + best.data + DI + ' · ' + fmt(best.ms) + '</span>' : '') + (isOpen(i) ? "<span class='fhint'>details ›</span>" : lock))
     : face('front', logo() + '<b>??? ????????</b><p>Classified. Breach the previous contract to unlock.</p>');
   // ICE no earlier company had.
@@ -1608,6 +1622,53 @@ function showMap(co: Company, seed: number, back: Mode) {
 // Port rooms show both matrices: 5×5 ⇄ 5×5.
 const roomSize = (z: Size) => rowsOf(z) + '×' + colsOf(z) + (z.ports ? (z.solo ? ' ⇄' : ' ⇄ ' + z.n + '×' + z.n) : '');
 
+let runMode: 'rootkit' | undefined; // the mode picked for the next run
+const modesOpen = () => ROOTKIT_NEEDS.some((id) => breached().includes(id));
+// After the first breached company the run starts with a choice of mode.
+function pickMode(seed: number, back: Mode) {
+  runMode = undefined;
+  if (!modesOpen()) return showCompanies(seed, back);
+  R = newRunState(seed);
+  dealMatrix();
+  const got = ROOTKIT_NEEDS.filter((id) => breached().includes(id)), n = got.length, all = ROOTKIT_NEEDS.length;
+  showResult(true, "<h2>Choose a mode</h2><div class='modes'>"
+    + "<button class='mode' id='modeContract'><b>Contract</b><span>Breach companies room by room. Each one opens the next, each win opens a harder entry.</span></button>"
+    + (n === all ? "<button class='mode' id='modeRootkit'><b>Rootkit</b><span>The same companies, with your own server in the rack. Build a service from blocks and it runs on every matrix.</span></button>"
+      : "<div class='mode locked' tabindex='0' role='group' aria-label='Rootkit, locked: " + n + ' of ' + all + " companies breached'><b>rootkit.pkg</b><span>installing…</span><span class='inst'><i>" + '■'.repeat(n) + '</i>' + '□'.repeat(all - n)
+        + ' ' + Math.round((n / all) * 100) + '% · ' + n + '/' + all + " payloads</span><span class='meta'>" + ROOTKIT_NEEDS.map((id) => (got.includes(id) ? "<em class='ok'>✓ " + id + '</em>' : id)).join(' · ') + '</span></div>')
+    + "</div><div class='row'><button class='btn' id='closeModes'>Close</button></div>");
+  const close = () => setMode(back === 'run' ? 'daily' : back);
+  $('closeModes').onclick = close;
+  $('modeContract').onclick = () => showCompanies(seed, back);
+  document.getElementById('modeRootkit')?.addEventListener('click', () => { runMode = 'rootkit'; showCompanies(seed, back); });
+  $('modal').onkeydown = (e) => { if (e.key === 'Escape') close(); };
+}
+
+// Rootkit: the service editor in the dialog. Every change is saved with the run.
+function editService(label: string, done: () => void, esc = false) {
+  showResult(true, editorHtml(label));
+  mountEditor($('modalBox'), {
+    service: R.service!, cap: serverCap(R.items), codes: COMPANIES[R.company].codes, esc, done: () => { $('modal').onkeydown = null; done(); },
+    save: (s) => { R.service = s; if (cur) { cur.R.service = structuredClone(s); saveRun(cur); } },
+  });
+}
+// A new Rootkit run opens the editor before its first room.
+function startService() {
+  checkpoint('service');
+  editService('Start the run ›', startChoice);
+}
+// During a matrix the service can only be read.
+function showService() {
+  const regs = blocksOf(R.service!).filter((b) => BLOCKS[b.t].write).sort((a, b) => a.n! - b.n!);
+  showResult(true, "<h2>night.service</h2><p class='meta'>cpu " + cpuOf(R.service!) + '% / ' + serverCap(R.items) + "% · edit it in the shop between rooms</p><ol class='svcRules'>"
+    + (compileRules(R.service!).map((r) => "<li class='" + r.kind + "'>" + r.text + '</li>').join('') || "<li class='idle'>No programs yet.</li>") + '</ol>'
+    + (regs.length ? "<p class='meta'>" + regs.map((b) => regName(b) + (BLOCKS[b.t].write === 'room' ? ' ▣ room' : ' ◇ matrix') + " <b class='svc'>" + +(M.svc?.vals[b.id] ?? 0) + '</b>').join(' · ') + '</p>' : '')
+    + "<div class='row'><button class='btn' id='closeService'>Close</button></div>");
+  const close = () => { hideResult(); focusGrid(); };
+  $('closeService').onclick = close;
+  $('modal').onkeydown = (e) => { if (e.key === 'Escape') close(); };
+}
+
 function showCompanies(seed: number, back: Mode) {
   R = newRunState(seed);
   dealMatrix();
@@ -1618,18 +1679,18 @@ function showCompanies(seed: number, back: Mode) {
   let at = Math.max(0, order.indexOf(firmAt));
   // Only the next company past the open ones is revealed.
   const shown = (i: number) => (i <= COMPANIES.findIndex((_, j) => !isOpen(j)) || isOpen(i) ? COMPANIES[i] : undefined);
-  showResult(true, "<h2>Choose a target</h2><p class='meta'>one company per run · click a card for its rooms and ICE</p><div class='carousel'>"
+  showResult(true, "<h2>Choose a target</h2><p class='meta'>" + (runMode ? 'rootkit · ' : '') + "one company per run · click a card for its rooms and ICE</p><div class='carousel'>"
     + order.map((c) => (c >= 0 ? firmCard(shown(c), c) : isOpen(real - 1) ? soonCard() : firmCard(undefined, real))).join('')
     + "<button class='cnav prev' id='cPrev' aria-label='Previous company'>‹</button><button class='cnav next' id='cNext' aria-label='Next company'>›</button></div>"
     + "<div class='row'>" + (import.meta.env.DEV ? "<button class='btn devbtn' id='devUnlock'>dev · " + (breached().length ? 'lock all' : 'unlock all') + '</button>' : '')
-    + "<button class='btn' id='briefing'><span class='ibadge' aria-hidden='true'>i</span>Briefing</button><button class='btn' id='closeFirms'>Close</button><button class='btn go' id='startFirm'>Start contract ›</button></div>");
+    + "<button class='btn' id='briefing'><span class='ibadge' aria-hidden='true'>i</span>Briefing</button><button class='btn' id='closeFirms'>" + (modesOpen() ? '‹ Modes' : 'Close') + "</button><button class='btn go' id='startFirm'>Start contract ›</button></div>");
   document.getElementById('devUnlock')?.addEventListener('click', () => {
     const lock = breached().length > 0;
     setBreached(lock ? [] : COMPANIES.map((c) => c.id));
     setWins(lock ? {} : Object.fromEntries(COMPANIES.map((c) => [c.id, 2])));
     showCompanies(seed, back);
   });
-  const close = () => setMode(back === 'run' ? 'daily' : back);
+  const close = () => (modesOpen() ? pickMode(seed, back) : setMode(back === 'run' ? 'daily' : back));
   $('closeFirms').onclick = close;
   $('briefing').onclick = () => showBriefing(seed, back);
   const cards = [...$('modalBox').querySelectorAll<HTMLElement>('.fcard')];
@@ -1698,6 +1759,7 @@ function showCompanies(seed: number, back: Mode) {
   });
   $('startFirm').onclick = () => {
     const co = COMPANIES[firmAt];
+    if (runMode) { R = newRunState(seed, firmAt, undefined, runMode); return startService(); }
     if (co.entries.length > 1) return showEntries(seed, back);
     R = newRunState(seed, firmAt, co.entries[0].id);
     startChoice();
@@ -1740,6 +1802,11 @@ const newMatrix = () => { dealMatrix(); logHead(); checkpoint('matrix'); };
 function logHead() {
   const h = '── iteration ' + (R.loop + 1) + ' · ' + sections(R)[R.section].name + ' · matrix ' + (played(R) + 1) + ' ──';
   if (R.events?.at(-1) !== h) logEvent(R, h);
+  sayService();
+}
+// Rootkit: prints what the service did since the last time; svc› for effects, svc: for notes.
+function sayService() {
+  for (const l of M.svc?.lines.splice(0) ?? []) logEvent(R, (l.dim ? 'svc: ' : 'svc› ') + l.text);
 }
 const note = (text: string) => { if (S.mode === 'run') logEvent(R, text); };
 const toolName = (t: Tool) => ITEMS[(Object.keys(TOOLS) as ItemId[]).find((id) => TOOLS[id] === t)!].name;
@@ -1786,7 +1853,7 @@ function showBriefing(seed: number, back: Mode) {
     + "</div></div><div class='row'><button class='btn' id='closeBrief'>Close</button><button class='btn go' id='toTargets'>Show targets ›</button></div>");
   const close = () => setMode(back === 'run' ? 'daily' : back);
   $('closeBrief').onclick = close;
-  $('toTargets').onclick = () => { save(BRIEFED, true); showCompanies(seed, back); };
+  $('toTargets').onclick = () => { save(BRIEFED, true); pickMode(seed, back); };
   $('modal').onkeydown = (e) => { if (e.key === 'Escape') close(); };
   $('toTargets').focus();
   hackerFx($('modalBox').querySelector<SVGGElement>('.hk-fx')!);
@@ -1834,39 +1901,47 @@ function hackerFx(fx: SVGGElement) {
 }
 
 // Entering run mode with a saved run: resume it, or abandon it for the company carousel.
-function showResume(sv: SavedRun, seed: number, back: Mode) {
+function loadState(sv: SavedRun) {
   R = structuredClone(sv.R);
   migratePayloads(R);
+  if (R.mode) R.service = cleanService(R.service, COMPANIES[R.company].codes);
+}
+function showResume(sv: SavedRun, seed: number, back: Mode) {
+  loadState(sv);
   R.matrix = -1; // a throwaway board behind the dialog, not the saved one
   dealMatrix();
   const rooms = sections(R);
-  showResult(true, "<p class='meta'>saved run</p><h2>Resume contract</h2><p>" + runName() + ' · iteration ' + (R.loop + 1) + '/' + LOOPS
+  showResult(true, "<p class='meta'>saved run</p><h2>Resume " + (R.mode ?? 'contract') + "</h2><p>" + runName() + ' · iteration ' + (R.loop + 1) + '/' + LOOPS
     + ' · ' + rooms[R.section].name + ' ' + (R.section + 1) + '/' + rooms.length + "</p><p class='meta'>credits " + money(R.credits) + '</p>' + owned()
     + "<div class='row'><button class='btn' id='closeResume'>Close</button><button class='btn' id='abandonRun'>Abandon</button>"
     + "<button class='btn go' id='resumeRun'>Resume ›</button></div>");
   const close = () => setMode(back === 'run' ? 'daily' : back);
   $('closeResume').onclick = close;
-  $('abandonRun').onclick = () => { endSave(); showCompanies(seed, back); };
+  $('abandonRun').onclick = () => { endSave(); pickMode(seed, back); };
   $('resumeRun').onclick = () => {
-    try { resumeRun(sv); } catch { endSave(); showCompanies(seed, back); }
+    try { resumeRun(sv); } catch { endSave(); pickMode(seed, back); }
   };
   $('modal').onkeydown = (e) => { if (e.key === 'Escape') close(); };
   $('resumeRun').focus();
 }
 
 function resumeRun(sv: SavedRun) {
-  R = structuredClone(sv.R);
-  migratePayloads(R);
-  if (sv.screen === 'intro') { R.matrix--; return enterSection(); }
+  loadState(sv);
+  if (sv.screen === 'intro') {
+    while (R.events?.at(-1)?.startsWith('svc')) R.events.pop(); // dealt again, they are said again
+    R.matrix--;
+    return enterSection();
+  }
   if (sv.screen !== 'matrix') {
     const keep = R.matrix;
     R.matrix = -1;
     dealMatrix();
     R.matrix = keep;
-    return sv.screen === 'patch' ? showPatch() : sv.screen === 'offer' ? showOffer() : showShop(false);
+    return sv.screen === 'service' ? startService() : sv.screen === 'patch' ? showPatch() : sv.screen === 'offer' ? showOffer() : showShop(false);
   }
   // The checkpoint was taken after the deal; a save from before R.dealt counts back instead.
   if (R.dealt !== undefined) dealMatrix(R.dealt); else { R.matrix--; dealMatrix(); }
+  if (M.svc) M.svc.lines = []; // already in the saved log
   cur = sv;
   replaying = true;
   S.dealing = false;
@@ -2146,13 +2221,14 @@ function choose(r: number, c: number, alt = false) {
     const up = S.puzzle.targets.filter((t, i) => !was[i] && isUp(t));
     note('pick ' + cell + ' → ' + S.run.buffer.at(-1) + (tool ? ' [' + toolName(tool) + ']' : '') + up.map((t) => ' · upload ' + t.join(' ')).join(''));
   }
+  sayService();
   if (placed) return render();
   document.querySelector('.bintro')?.remove();
   if (!S.start) { S.start = S.stageStart = Date.now(); S.timer = window.setInterval(tick, 31); }
   // A dead end ends the round right away.
   const stuck = isStuck(bd, S.mode === 'run');
   const more = hasMoves(bd);
-  const done = more ? score(S.run.buffer, S.puzzle.targets) === S.puzzle.targets.length : isFinished(S.run, S.puzzle);
+  const done = keepsOpen(bd) ? false : more ? score(S.run.buffer, S.puzzle.targets) === S.puzzle.targets.length : isFinished(S.run, S.puzzle);
   if (done || stuck) {
     const sc = score(S.run.buffer, S.puzzle.targets);
     if (S.mode === 'sprint') {
@@ -2231,6 +2307,10 @@ function finish(sc: number, disconnected = false) {
     R.ms = (R.ms ?? 0) + S.elapsed;
     const goal = quota(R), before = R.data, room = sections(R)[R.section].name;
     const full = S.puzzle.targets.every((t) => contains(S.run.buffer, t));
+    endService(B(), disconnected);
+    sayService();
+    // A matrix the service kept open was already complete, so stopping it is not a Disconnect for the daemons.
+    disconnected &&= !keepsOpen(B());
     const { score: bill, met, out } = finishMatrix(R, runCtx(), disconnected);
     lastBill = bill;
     const snapOk = out === 'continue' && canSnapshot(R, full);
@@ -2245,7 +2325,7 @@ function finish(sc: number, disconnected = false) {
       : "<p class='meta'>bonus " + (met ? 'met' : 'missed') + ' · ' + BOUNTIES[M.bounty].name + '</p>';
     const cpl = compileOf(bill, true);
     const credits = R.earned.map(line).join('') + (cpl?.up ? "<p class='meta cplup'>▲ Compiler · " + payFile(cpl.id) + ' is now Lv' + payBase(R, cpl.id) + '</p>' : '') + bonus
-      + (out === 'win' ? winUnlocks(co, next) : '');
+      + (out === 'win' && !R.mode ? winUnlocks(co, next) : '');
     const btn = (id: string, label: string, cls = 'go') => "<div class='row'><button class='btn' id='viewMatrix'>View matrix</button>" + SUM_CATALOG + "<button class='btn " + cls + "' id='" + id + "'" + (claim ? ' disabled' : '') + '>' + label + '</button></div>';
     showResult(out !== 'lose' && (out !== 'continue' || bill.total > 0), out === 'continue'
       ? matrixSummary(bill, credits) + btn('runNext', 'Next matrix ›').replace("<button class='btn go'", (snapOk
@@ -2407,8 +2487,8 @@ function playBill(sc: Score, room: string, before: number, goal: number) {
   const tally = box.querySelector<HTMLElement>('.btally')!, q = (s: string) => tally.querySelector<HTMLElement>(s)!;
   const [td, tm, tt, trv, fill, stamp] = ['.td', '.tm', '.tt', '.trv', '.tfill', '.tstamp'].map(q);
   const rows = [...bill.rows];
-  // One step per bill row, in billHtml's order: targets, payload, daemons, items, ICE, charge, then the sum.
-  const fx: Effect[] = [{ flat: sc.base }, ...(sc.pay ? [sc.pay[2]] : []), ...sc.fired.map((f) => f[1]), ...sc.gear.map((g) => g[1]), ...sc.ice.map((i) => i[1]), ...(sc.charge ? [{ mult: 2 }] : [])];
+  // One step per bill row, in billHtml's order: targets, payload, daemons, items, service, ICE, charge, then the sum.
+  const fx: Effect[] = [{ flat: sc.base }, ...(sc.pay ? [sc.pay[2]] : []), ...sc.fired.map((f) => f[1]), ...sc.gear.map((g) => g[1]), ...(sc.svc ? [sc.svc] : []), ...sc.ice.map((i) => i[1]), ...(sc.charge ? [{ mult: 2 }] : [])];
   let data = 0, boost = 0, mult = 1, done = false;
   // Each number keeps the width of its widest step, so counting up never shifts the line.
   const w = [0, 0, 0];
@@ -2639,7 +2719,7 @@ function setMode(m: Mode, seed = randomSeed(), challenge: number | null = null) 
       showResume(sv, seed, back);
     } catch {
       if (sv) dropRun();
-      if (load(BRIEFED)) showCompanies(seed, back); else showBriefing(seed, back);
+      if (load(BRIEFED)) pickMode(seed, back); else showBriefing(seed, back);
     }
   } else {
     $('meta').textContent = sprintMeta() + (challenge ? ' · challenge' : '');

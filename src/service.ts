@@ -165,7 +165,9 @@ function run(b: Block, m: number, x: SvcCtx, st: SvcState, src?: Block): string 
     case 'boost': return boost(0.1 * m);
     case 'usedata': return data(2 * m * held);
     case 'use': return boost(0.05 * m * held);
-    case 'goon': st.open = true; return "matrix won't end: keep picking";
+    case 'goon':
+      if (!x.empty) return ''; // nothing left to pick into
+      st.open = true; return "matrix won't end: keep picking";
     case 'add': {
       const n = m * ({ 1: 1, 'empty slots': x.empty, 'uploaded targets': x.up, 'move length': x.len }[b.p.v] ?? 0);
       st.vals[b.id] = (st.vals[b.id] ?? 0) + n;
@@ -244,17 +246,17 @@ export function cleanService(raw: unknown, codes: string[]): Service {
 export const EXAMPLES = {
   // Empty slots at Disconnect go to a safe; a full matrix later in the room turns them into boost.
   bank: (): Service => {
-    const a = mkStack(40, 40, [['on_dc'], ['add', { v: 'empty slots' }]]), b = mkStack(40, 170, [['on_end'], ['move']]), c = mkStack(460, 40, [['on_all'], ['use']]);
+    const a = mkStack(40, 40, [['on_dc'], ['add', { v: 'empty slots' }]]), b = mkStack(40, 170, [['on_end'], ['move']]), c = mkStack(560, 40, [['on_all'], ['use']]);
     return numberCounters({ stacks: [a, b, c], links: [[a.b[1].id, b.b[1].id], [b.b[1].id, c.b[1].id]] });
   },
   // Moves to the next cell count double and pay data at the end.
   clean: (): Service => {
-    const a = mkStack(40, 40, [['on_pick'], ['if_len'], ['amp'], ['add', { v: '1' }]]), b = mkStack(460, 40, [['on_end'], ['if_reg', { n: '5' }], ['usedata']]);
+    const a = mkStack(40, 40, [['on_pick'], ['if_len'], ['amp'], ['add', { v: '1' }]]), b = mkStack(560, 40, [['on_end'], ['if_reg', { n: '5' }], ['usedata']]);
     return numberCounters({ stacks: [a, b], links: [[a.b[3].id, b.b[1].id], [a.b[3].id, b.b[2].id]] });
   },
   // Moves to the next cell fill a safe; a full matrix cashes it in as data.
   relay: (): Service => {
-    const a = mkStack(40, 40, [['on_pick'], ['if_len'], ['add', { v: '1' }]]), b = mkStack(40, 240, [['on_end'], ['move']]), c = mkStack(460, 140, [['on_all'], ['usedata']]);
+    const a = mkStack(40, 40, [['on_pick'], ['if_len'], ['add', { v: '1' }]]), b = mkStack(40, 240, [['on_end'], ['move']]), c = mkStack(560, 140, [['on_all'], ['usedata']]);
     return numberCounters({ stacks: [a, b, c], links: [[a.b[2].id, b.b[1].id], [b.b[1].id, c.b[1].id]] });
   },
 };

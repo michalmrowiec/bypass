@@ -193,7 +193,18 @@ const floppy = "<path class='g-plug' d='M44 10h58l6 6v58H44z'/><rect class='g-st
   + "<rect class='g-chip' x='50' y='37' width='46' height='33' rx='1.5'/><text class='g-silk' x='73' y='53' text-anchor='middle'>SNAPSHOT</text><text class='g-silk' x='73' y='62' text-anchor='middle'>.IMG</text>"
   + "<rect class='g-hole' x='47' y='64' width='5' height='5'/><circle class='g-act' cx='101' cy='66' r='1.8'/>";
 
+// Blade server: one blade per version, each with drive bays, a prompt and a lamp.
+const server = (n: number) => Array.from({ length: n }, (_, i) => {
+  const h = [34, 28, 20][n - 1], y = 42 - (n * h + (n - 1) * 3) / 2 + i * (h + 3);
+  return "<rect class='g-plug' x='16' y='" + y + "' width='118' height='" + h + "' rx='3'/>"
+    + [0, 1, 2, 3, 4].map((k) => "<rect class='g-hole' x='" + (23 + k * 12) + "' y='" + (y + 4) + "' width='8' height='" + (h - 8) + "' rx='1'/>").join('')
+    + "<text class='g-silk' x='88' y='" + (y + h / 2 + 2) + "'>root@~</text><circle class='g-act' cx='125' cy='" + (y + h / 2) + "' r='2'/>";
+}).join('');
+
 const ART: Record<ItemId, string> = {
+  server1: server(1),
+  server2: server(2),
+  server3: server(3),
   buffer1: ram(11, 6), // module spans x 10..118, so +11 centres it in the 150 box
   buffer2: ram(10, 0) + ram(-4, 14),
   shortkey: key,

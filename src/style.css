@@ -213,6 +213,8 @@ h1{font-weight:700;font-size:28px;line-height:1;margin:0;color:var(--mint);lette
 .term div:last-child{color:var(--ink)}
 .term div:last-child::after{content:'_';animation:blink 1s steps(1) infinite}
 .term .ok{color:var(--done)}
+.svc,.term .svc:last-child{color:#ffb547} /* Rootkit: the service speaks in amber */
+.term .svcdim:last-child{color:var(--muted)}
 .term .bad,.term .bad:last-child{color:var(--pink)}
 @keyframes blink{50%{opacity:0}}
 @media (max-width:640px){.term{display:none}.exlong{display:none}} /* phones: no terminal under the matrix */
@@ -516,6 +518,9 @@ button.unit{cursor:var(--hit)}
 .vplate.v3{background:linear-gradient(115deg,#7a4f33,#b98a62 30%,#7d5236 55%,#a87a55 80%,#6f472e);color:#24150c} /* copper, never gold (cash only) */
 .unit:is(:hover,:focus-visible){border-color:#46525a;outline:none}
 .unit .gear{flex:none;width:56px;height:32px}
+.unit.u3{grid-row:span 3} /* 3U: Server blade v3 */
+.unit[data-service] .nm :is(b,small,small span){white-space:normal;overflow:visible} /* a server is tall: its name and counters wrap */
+.unit[data-service] .gear.gl{width:96px;height:auto}
 .unit.u2 .gear{width:96px;height:54px} /* 2U: the art fills the double unit */
 /* Phillips screw heads, so they never read as LEDs. */
 .scr{flex:none;width:9px;height:9px;border-radius:50%;border:1px solid #39434a;
@@ -1083,6 +1088,19 @@ details ol{padding-left:20px;margin:12px 0 0;display:flex;flex-direction:column;
 .choice{display:flex;flex-direction:column;gap:6px;margin:10px 0}
 .choice .btn{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;border:1px solid var(--line);padding:8px 12px}
 .choice .btn b{color:var(--ink)}
+/* Run mode choice: Contract and Rootkit side by side. */
+.modes{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px}
+.mode{display:flex;flex-direction:column;gap:8px;padding:16px;font:inherit;text-align:left;color:var(--muted);border:1px solid var(--mint-dim);background:var(--bg)}
+button.mode{cursor:var(--hit)}
+.mode b{font-size:17px;color:var(--mint)}
+button.mode:is(:hover,:focus-visible){border-color:var(--mint);background:var(--mint-faint)}
+.mode.locked{border:1px dashed var(--line)}
+.mode.locked b{color:var(--ink)}
+.mode .inst{color:var(--ink);white-space:nowrap}
+.mode .inst i{font-style:normal;color:var(--mint)}
+.mode .ok{font-style:normal;color:var(--done)}
+.chip .edit{font-style:normal;font-size:11px;color:var(--mint);margin-left:4px}
+button.chip#editService:hover{border-color:var(--mint)}
 .frooms{width:100%;border-collapse:collapse;font-size:11.5px}
 .frooms th{font-weight:400;font-size:10px;color:var(--muted);text-align:right;padding:0 0 2px}
 .frooms td{padding:1px 0;text-align:right;color:var(--muted);white-space:nowrap}

@@ -409,6 +409,19 @@ function compiler() {
     `<text class="engr" x="111" y="64" font-size="4.4" text-anchor="middle">BUILD</text>`;
   return [sh, s];
 }
+function server(n) {
+  // blade server: one blade per version, each with five drive bays, a root prompt and a lamp
+  const h = [34, 28, 20][n - 1], all = n * h + (n - 1) * 3, y0 = 42 - all / 2, sh = R(16, y0, 118, all, 3);
+  let s = '';
+  for (let i = 0; i < n; i++) {
+    const y = y0 + i * (h + 3);
+    s += withFill(R(16, y, 118, h, 3), 'fill="url(#pd-case)"') + bevel(16, y, 118, h, 3) +
+      [0, 1, 2, 3, 4].map(k => `<rect x="${23 + k * 12}" y="${y + 4}" width="8" height="${h - 8}" rx="1" fill="#05080a" stroke="#fff" stroke-opacity=".14" stroke-width=".5"/>
+        <rect x="${24.5 + k * 12}" y="${y + h - 7}" width="5" height="1" rx=".5" fill="#5af2a8" opacity=".5"/>`).join('') +
+      `<text class="silk" x="88" y="${y + h / 2 + 2}" font-size="6">root@~</text><circle class="core" style="--i:${i}" cx="125" cy="${y + h / 2}" r="1.8" fill="#5af2a8" filter="url(#pd-glow)"/>`;
+  }
+  return [sh, s];
+}
 function overclock(v = 0) {
   // overclocked CPU: one wide package, the clock meter set into its steel lid. v1: the meter idles at 3 bars and climbs
   // to the first red one on hover; v2: the meter sits full and the lid shows temper colours from the heat
@@ -598,6 +611,9 @@ const GLASS: Record<ItemId, [() => [string, string], string | 0, number]> = {
   ups: [() => ups(), '18 6 114 72', 0], // 2U: the rack crop keeps the full height
   hotkey: [() => hotkey(0), '24 10 102 60', 0],
   hotkey2: [() => hotkey(1), '12 14 126 56', 0],
+  server1: [() => server(1), '12 20 126 44', 0],
+  server2: [() => server(2), '12 8 126 68', 0],
+  server3: [() => server(3), '12 6 126 72', 0],
   compiler: [() => compiler(), '14 8 122 68', 0],
   bitshift: [() => bitshift(), '16 10 118 60', 0],
   overclock: [() => overclock(), '12 4 126 76', 0],

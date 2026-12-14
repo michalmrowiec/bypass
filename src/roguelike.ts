@@ -2,6 +2,7 @@ import { contains, fits, halfOf, newRun, partner, pick, stageSeed, WILD, type Ru
 import { beltSrc, BLOCK, CODES, coinSort, generate, hashStr, rng, colsOf, rowsOf, SIZES, type Puzzle, type Size } from './generator';
 import { canComplete } from './solver';
 import type { SudoRun } from './sudo';
+import { keptOf, type Kept, type Service, type SvcState } from './service';
 
 // Roguelike mode: a run breaches one company, a chain of sections (rooms); each plays a few matrices and must reach its data quota by then.
 export const RUN_POOL = [...CODES];
@@ -191,6 +192,8 @@ export const isBoss = (s: RunState) => s.section === sections(s).length - 1;
 
 // Iterations: after the boss the company patches itself and the rooms come round again, quotas doubled; the last one wins.
 export const LOOPS = 3;
+// Rootkit mode opens once these are breached; later companies do not move the bar.
+export const ROOTKIT_NEEDS = ['kestrel', 'meridian', 'ashgrove', 'argus', 'loopline'];
 export const QUOTA_GROWTH = 2.5;
 // Rounded to 5 so later iterations read as clean numbers.
 export const growthOf = (s: { company: number; entry?: string }) => entryOf(s).quotaGrowth ?? QUOTA_GROWTH;
@@ -285,6 +288,9 @@ export function sectionMatrix(section: number, items: ItemId[] = [], company = 0
 
 export interface RunState {
   seed: number;
+  mode?: 'rootkit'; // missing = Contract
+  service?: Service; // Rootkit: the program on the server
+  svcKept?: Kept; // Rootkit: its safes, until the room ends
   company: number; // index into COMPANIES
   entry?: string; // entry vector id; missing = the company's default
   icePicked?: boolean; // Paper trail: the boss ICE was chosen
@@ -348,12 +354,13 @@ export const dmnFile = (id: DaemonId) => DAEMONS[id].family.toLowerCase() + '/' 
 export const verOf = (id: ItemId) => ITEMS[id].ver === '1.0' && !(Object.values(ITEMS) as Item[]).some((x) => x.needs === id) ? '' : ITEMS[id].ver;
 const itemName = (id: ItemId) => ITEMS[id].name + (verOf(id) && ' v' + verOf(id));
 
-export function newRunState(seed: number, company = 0, entry?: string): RunState {
+export function newRunState(seed: number, company = 0, entry?: string, mode?: 'rootkit'): RunState {
   const { ice, sections: rooms } = COMPANIES[company];
-  const e = entryOf({ company, entry }), items = [...(e.startItems ?? [])];
+  const e = entryOf({ company, entry }), items: ItemId[] = [...(mode ? ['server1' as const] : []), ...(e.startItems ?? [])];
   return {
-    seed, company, entry: e.id, items, restarts: restartsFor({ items }), payLevels: { ...e.payLevels }, loop: 0, patches: [], matrix: 0, section: 0, data: 0, scores: rooms.map(() => []), credits: 0, earned: [], daemons: [], stacks: {}, rack: RACK_BASE, shelf: [], rerolls: 0, bonusHits: [],
+    seed, company, entry: e.id, items, restarts: restartsFor({ items }), payLevels: { ...e.payLevels }, loop: 0, patches: [], matrix: 0, section: 0, data: 0, scores: rooms.map(() => []), credits: 0, earned: [], daemons: [], stacks: {}, rack: rackBase({ mode }), shelf: [], rerolls: 0, bonusHits: [],
     ice: ice[Math.floor(rng(hashStr(seed + '/ice'))() * ice.length)],
+    ...(mode && { mode, service: { stacks: [], links: [] } }),
   };
 }
 
@@ -456,6 +463,7 @@ export function nextSection(s: RunState): Patch[] | undefined {
   delete s.roomIdle;
   delete s.snap;
   delete s.snapUsed;
+  delete s.svcKept;
   if (s.section < sections(s).length) return;
   // A save from before bonus tracking starts recording with the new iteration.
   Object.assign(s, { section: 0, loop: s.loop + 1, scores: sections(s).map(() => []), data: 0, carry: 0, bonusHits: s.bonusHits ?? [] });
@@ -478,6 +486,7 @@ export interface MatrixCtx {
   bounty?: BountyId;
   charge?: boolean; // a ×2 data charge is spent on this matrix
   live?: boolean; // still being played (see Streak.atEnd)
+  svc?: SvcState; // Rootkit: the service at the end of this matrix
 }
 
 interface Facts {
@@ -790,7 +799,7 @@ export function restartMatrix(s: RunState): void {
 // gear: shop items that added something to this matrix, like daemons in fired.
 // pay: the payload this matrix scores, its level and what that level adds.
 // ups: the daemon whose breaking streak the UPS charge saves in this matrix.
-export interface Score { base: number; flat: number; boost: number; mult: number; total: number; fired: [DaemonId, Effect][]; gear: [ItemId, Effect][]; ice: [IceId, Effect][]; charge?: boolean; pay?: [PayloadId, number, Effect]; ups?: DaemonId; held?: DaemonId[] }
+export interface Score { base: number; flat: number; boost: number; mult: number; total: number; fired: [DaemonId, Effect][]; gear: [ItemId, Effect][]; ice: [IceId, Effect][]; charge?: boolean; svc?: Effect; pay?: [PayloadId, number, Effect]; ups?: DaemonId; held?: DaemonId[] }
 
 // UPS: its one charge saves the first breaking streak, in daemon order; that streak keeps its stacks and does not grow.
 const upsSave = (s: RunState, f: Facts, disconnected: boolean, live?: boolean): DaemonId | undefined => !s.items.includes('ups') || s.upsUsed ? undefined
@@ -847,6 +856,11 @@ export function scoreMatrix(ctx: MatrixCtx, s: RunState): Score {
     sc.mult *= e.mult ?? 1;
     sc.fired.push([id, e]);
   }
+  if (ctx.svc && (ctx.svc.data || ctx.svc.boost)) {
+    sc.svc = { flat: ctx.svc.data, boost: ctx.svc.boost };
+    sc.flat += ctx.svc.data;
+    sc.boost += ctx.svc.boost;
+  }
   const trap = ctx.trap;
   if (trap && ctx.path.some((p) => p[0] === trap[0] && p[1] === trap[1])) {
     sc.mult *= HONEYPOT_MULT;
@@ -880,6 +894,7 @@ export function finishMatrix(s: RunState, ctx: MatrixCtx, disconnected: boolean)
   ctx = { ...ctx, live: false };
   const score = scoreMatrix(ctx, s);
   daemonsAfterMatrix(ctx, s, disconnected);
+  if (ctx.svc && s.service) s.svcKept = keptOf(s.service, ctx.svc);
   const met = !!ctx.bounty && bountyMet(ctx.bounty, ctx);
   if (facts(ctx).all) { earn(s, 'every target uploaded', FULL_CREDIT); s.roomFull = true; }
   if (score.pay) {
@@ -1110,7 +1125,7 @@ export function movePreview(path: Cell[], cell: Cell, n: number, daemons: Daemon
 
 // Shop items: hardware bought with credits and kept for the run. Daemons change the scoring; items change the matrix
 // or the rules, with no family, so any of them can feed any build. An upgrade is sold only to owners of the version it needs and replaces it.
-interface Item { name: string; ver: string; kind: string; price: number; text: string; needs?: string; u?: 2 } // u: rack slots taken, 1 by default
+interface Item { name: string; ver: string; kind: string; price: number; text: string; needs?: string; u?: 2 | 3; mode?: 'rootkit' } // u: rack slots taken, 1 by default; mode: sold only there
 export const ITEMS = {
   buffer1: { name: 'Buffer', ver: '1.0', kind: 'memory module', price: 4, text: '+1 buffer slot in every matrix' },
   buffer2: { name: 'Buffer', ver: '2.0', kind: 'dual channel', price: 4, text: 'Upgrades v1.0 with one more slot: +2 in every matrix', needs: 'buffer1' },
@@ -1149,6 +1164,9 @@ export const ITEMS = {
   ups: { name: 'UPS', ver: '1.0', kind: 'battery backup', price: 4, u: 2, text: 'One charge: the first daemon streak that would break keeps its stacks. A new battery in the shop recharges it; a spent UPS sells for less' },
   hotkey: { name: 'Hotkey', ver: '1.0', kind: 'macro key', price: 3, text: 'Choose a payload: while installed it is 2 levels higher' },
   hotkey2: { name: 'Hotkey', ver: '2.0', kind: 'macro pad', price: 3, text: 'Upgrades v1.0: the chosen payload is 3 levels higher', needs: 'hotkey' },
+  server1: { name: 'Server blade', ver: '1.0', kind: 'rootkit host', price: 0, u: 2, mode: 'rootkit', text: 'Runs your service with up to 40% of a full server’s CPU. Edit the service between rooms' },
+  server2: { name: 'Server blade', ver: '2.0', kind: 'rootkit host', price: 5, u: 2, mode: 'rootkit', text: 'Upgrades v1.0: your service may use up to 60% CPU', needs: 'server1' },
+  server3: { name: 'Server blade', ver: '3.0', kind: 'rootkit host', price: 7, u: 3, mode: 'rootkit', text: 'Upgrades v2.0: your service may use 100% CPU', needs: 'server2' },
   compiler: { name: 'Compiler', ver: '1.0', kind: 'build server', price: 6, u: 2, text: 'Every 3rd time a payload scores, it gains a level for good' },
   bitshift: { name: 'Bitshift', ver: '1.0', kind: 'shift register', price: 3, text: 'Once per matrix, before your first move, rotate the codes of one target (A B C → B C A)' },
   overclock: { name: 'Overclock', ver: '1.0', kind: 'overclocked CPU', price: 7, u: 2, text: '×1.5 on every matrix' },
@@ -1184,8 +1202,12 @@ export const prioId = (items: ItemId[]) => (['prio2', 'prio1'] as const).find((i
 // The rack holds RACK_BASE modules; more slots cost more each, up to RACK_MAX. A sold module returns half of what it cost.
 export const RACK_BASE = 4;
 export const RACK_MAX = 9;
+// Rootkit: the server comes with its own two slots.
+const rackBase = (s: Pick<RunState, 'mode'>) => RACK_BASE + (s.mode ? 2 : 0);
+export const isServer = (id: ItemId) => id.startsWith('server');
+export const serverCap = (items: ItemId[]) => (items.includes('server3') ? 100 : items.includes('server2') ? 60 : 40);
 // The first extra slot is cheaper: $3, then $6, $8, $10, $12.
-export const slotCost = (s: RunState) => s.rack === RACK_BASE ? 3 : 4 + 2 * (s.rack - RACK_BASE);
+export const slotCost = (s: RunState) => { const bought = s.rack - rackBase(s); return bought ? 4 + 2 * bought : 3; };
 // The Co-processor module adds one daemon slot.
 export const daemonSlots = (s: RunState) => DAEMON_SLOTS + (s.items.includes('socket') ? 1 : 0);
 export const unitsOf = (id: ItemId) => item(id).u ?? 1;
@@ -1208,7 +1230,7 @@ const item = (id: ItemId): Item => ITEMS[id];
 export const olderVersions = (id: ItemId): ItemId[] => { const n = item(id).needs as ItemId | undefined; return n ? [n, ...olderVersions(n)] : []; };
 
 // Not owned, not yet replaced by an upgrade, an upgrade only over the version it needs.
-export const forSale = (s: RunState) => (Object.keys(ITEMS) as ItemId[]).filter((id) => !s.items.includes(id) && !entryOf(s).banned?.includes(id)
+export const forSale = (s: RunState) => (Object.keys(ITEMS) as ItemId[]).filter((id) => !s.items.includes(id) && !entryOf(s).banned?.includes(id) && (!item(id).mode || item(id).mode === s.mode)
   && (!item(id).needs || s.items.includes(item(id).needs as ItemId)) && !s.items.some((o) => olderVersions(o).includes(id)));
 
 // Odds of an item already shown, per time it was rerolled away (this visit, or last visit for the first shelf), against 1 for the rest.
@@ -1292,7 +1314,7 @@ export function buySlot(s: RunState): boolean {
   return true;
 }
 
-export const canSell = (s: RunState, id: ItemId) => { const n = entryOf(s).noSell; return n !== true && ![id, ...olderVersions(id)].some((x) => n?.includes(x)); };
+export const canSell = (s: RunState, id: ItemId) => { const n = entryOf(s).noSell; return !isServer(id) && n !== true && ![id, ...olderVersions(id)].some((x) => n?.includes(x)); };
 
 // A daemon that leaves takes its stack with it, the Painter its paint too.
 const forget = (s: RunState, id: DaemonId) => {
