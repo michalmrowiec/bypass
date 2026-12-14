@@ -61,7 +61,8 @@ export const BLOCKS: Record<BlockType, BlockDef> = {
 export const optsOf = (o: Opt, codes: string[]) => (o.o === 'codes' ? codes : o.o);
 const choices = (t: BlockType) => BLOCKS[t].parts.filter((x): x is Opt => typeof x !== 'string');
 export const labelOf = (t: BlockType) => BLOCKS[t].parts.map((x) => (typeof x === 'string' ? x : '…')).join(' ');
-export const costPct = (t: BlockType) => (BLOCKS[t].cost / SERVER_POINTS) * 100;
+// Share of a full server one block takes, in %. Each copy already placed adds half its price.
+export const costPct = (t: BlockType, placed = 0) => Math.round((BLOCKS[t].cost / SERVER_POINTS) * 100 * (1 + 0.5 * placed));
 
 let uid = 0; // cleanService moves it past every loaded id
 export const nid = () => 'k' + ++uid;
@@ -82,10 +83,10 @@ export function numberCounters(s: Service): Service {
 }
 const runOrder = (s: Service) => [...s.stacks].sort((a, b) => a.y - b.y || a.x - b.x);
 
-// Share of a full server, in %. Every block on the canvas counts; each extra copy of a block costs half its price more.
+// What the whole service takes, in %: every block on the canvas counts, attached or not.
 export function cpuOf(s: Service): number {
   const n: Partial<Record<BlockType, number>> = {};
-  return Math.round(blocksOf(s).reduce((sum, b) => sum + costPct(b.t) * (1 + 0.5 * ((n[b.t] = (n[b.t] ?? 0) + 1) - 1)), 0));
+  return blocksOf(s).reduce((sum, b) => sum + costPct(b.t, (n[b.t] = (n[b.t] ?? 0) + 1) - 1), 0);
 }
 
 const HOOK_OF: Record<Ev, BlockType> = { start: 'on_start', pick: 'on_pick', upload: 'on_up', all: 'on_all', dc: 'on_dc', end: 'on_end' };

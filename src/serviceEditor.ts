@@ -21,7 +21,7 @@ export const editorHtml = (done: string) => "<div class='svcRoot'><header class=
   + "<select class='btn' id='svcEx' aria-label='Load an example service'><option value=''>examples…</option>" + Object.keys(EXAMPLES).map((k) => '<option>' + k + '</option>').join('') + '</select>'
   + "<button class='btn' id='svcClear'>Clear</button><button class='btn go' id='svcDone'>" + done + '</button></header>'
   + "<div class='svcApp'><aside id='svcPal' aria-label='Blocks'>" + (Object.keys(CATS) as Cat[]).map((c) => "<div class='svcGrp c-" + c + "'><h3>" + CATS[c] + '</h3>'
-    + (Object.keys(BLOCKS) as BlockType[]).filter((t) => BLOCKS[t].c === c).map((t) => "<button class='svcPi " + c + "' data-t='" + t + "'><span>" + ico(t) + labelOf(t) + '</span><i>' + (BLOCKS[t].once ? '1× · ' : '') + costPct(t) + '%</i></button>').join('') + '</div>').join('') + '</aside>'
+    + (Object.keys(BLOCKS) as BlockType[]).filter((t) => BLOCKS[t].c === c).map((t) => "<button class='svcPi " + c + "' data-t='" + t + "'><span>" + ico(t) + labelOf(t) + '</span><i>' + (BLOCKS[t].once ? '1× · ' : '') + '<b>' + costPct(t) + '%</b></i></button>').join('') + '</div>').join('') + '</aside>'
   + "<section id='svcWrap' aria-label='Canvas'><div id='svcCv'><svg id='svcWires' aria-hidden='true'></svg><div id='svcSt'></div></div>"
   + "<p class='svcEmpty'>Drop a hook here, then blocks under it.<br>Or load one of the examples.</p>"
   + "<div class='svcView'><button class='btn' data-z='-1' aria-label='Zoom out'>−</button><span id='svcZoom'>100%</span><button class='btn' data-z='1' aria-label='Zoom in'>+</button><button class='btn' data-z='0'>reset view</button></div></section>"
@@ -45,9 +45,11 @@ export function mountEditor(dialog: HTMLElement, o: EditorOpts): void {
   };
   const drop = (s: Stack) => { svc.stacks = svc.stacks.filter((k) => k !== s); };
   const say = (title: string, text: string, bad = false) => { help.innerHTML = '<b>' + title + '</b><br>' + text; help.classList.toggle('bad', bad); };
+  // What the next copy of a block costs.
+  const placed = (t: BlockType) => (BLOCKS[t].uniq ? 0 : blocksOf(svc).filter((b) => b.t === t).length);
   const showHelp = (t: BlockType) => {
-    const d = BLOCKS[t];
-    say(labelOf(t), costPct(t) + '% CPU' + (d.once ? ' · once per matrix' : /act|reg/.test(d.c) && !d.write ? ' · up to ' + limitOf(t) + '× per matrix' : '') + (d.uniq ? ' · one per service' : '') + '<br>' + d.help + (d.uniq ? '' : '<br><small>Each extra copy costs half its price more.</small>'));
+    const d = BLOCKS[t], n = placed(t);
+    say(labelOf(t), (n ? 'next copy ' + costPct(t, n) + '% CPU (the first ' + costPct(t) + '%)' : costPct(t) + '% CPU') + (d.once ? ' · once per matrix' : /act|reg/.test(d.c) && !d.write ? ' · up to ' + limitOf(t) + '× per matrix' : '') + (d.uniq ? ' · one per service' : '') + '<br>' + d.help + (d.uniq ? '' : '<br><small>Each extra copy costs half its price more.</small>'));
   };
   const intro = () => say('Blocks', 'Drag a block onto the canvas, or click it to add it under the selected one. Wire a counter from its right port to a block’s left port. Click a wire to unplug it.');
 
@@ -74,7 +76,7 @@ export function mountEditor(dialog: HTMLElement, o: EditorOpts): void {
       }).join('') + '</div>';
     }).join('');
     const have = new Set(blocksOf(svc).map((b) => b.t));
-    pal.querySelectorAll<HTMLElement>('.svcPi').forEach((p) => { const t = p.dataset.t as BlockType; p.setAttribute('aria-disabled', String(!!BLOCKS[t].uniq && have.has(t))); });
+    pal.querySelectorAll<HTMLElement>('.svcPi').forEach((p) => { const t = p.dataset.t as BlockType; p.setAttribute('aria-disabled', String(!!BLOCKS[t].uniq && have.has(t))); const c = p.querySelector('i b')!; c.textContent = costPct(t, placed(t)) + '%'; c.classList.toggle('more', placed(t) > 0); });
     q('.svcEmpty').hidden = !!svc.stacks.length;
     q<HTMLSelectElement>('#svcEx').disabled = !!svc.stacks.length;
     q<HTMLButtonElement>('#svcClear').disabled = !svc.stacks.length;
