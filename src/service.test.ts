@@ -1,0 +1,164 @@
+import { describe, expect, it } from 'vitest';
+import { BLOCKS, EXAMPLES, cleanService, compileRules, cpuOf, fire, keptOf, mkBlock, mkStack, newSvcState, numberCounters, reaches, why, type BlockType, type Ev, type Service, type SvcCtx } from './service';
+
+const CODES = ['4B', '7F', 'C9', '1D', 'E5'];
+const X: SvcCtx = { code: '4B', len: 1, empty: 3, up: 0 };
+type B = [BlockType, Record<string, string>?];
+type E = [Ev, Partial<SvcCtx>?];
+const st = (...b: B[]) => mkStack(0, 0, b);
+const svcOf = (stacks: Service['stacks'], links: Service['links'] = []): Service => numberCounters({ stacks, links });
+// Fires the events in order and returns the state.
+const play = (svc: Service, evs: E[], cap = 100, s = newSvcState()) => {
+  for (const [ev, x] of evs) fire(svc, s, ev, { ...X, ...x }, cap);
+  return s;
+};
+
+describe('service engine', () => {
+  it('runs only the stacks of the event, and nothing without a hook', () => {
+    const svc = svcOf([st(['on_up'], ['data']), st(['boost'])]);
+    expect(play(svc, [['start'], ['end']])).toMatchObject({ data: 0, boost: 0, lines: [] });
+    expect(play(svc, [['upload']])).toMatchObject({ data: 5, boost: 0, lines: [{ text: '+5 data' }] });
+  });
+
+  it('a failed condition stops the program and says nothing', () => {
+    const svc = svcOf([st(['on_pick'], ['if_code', { a: '7F' }], ['data'])]);
+    expect(play(svc, [['pick']])).toMatchObject({ data: 0, lines: [] });
+    expect(play(svc, [['pick', { code: '7F' }]]).data).toBe(5);
+    expect(play(svc, [['pick', { code: '**' }]]).data).toBe(5);
+  });
+
+  it('conditions read the move, the targets and the buffer', () => {
+    const hit = (b: B, x: Partial<SvcCtx>) => play(svcOf([st(['on_end'], b, ['data'])]), [['end', x]]).data === 5;
+    const [one, two, far] = BLOCKS.if_len.parts.flatMap((p) => (typeof p === 'string' ? [] : p.o as string[]));
+    expect([0, 1, 2, 3, 6].map((len) => hit(['if_len', { n: one }], { len }))).toEqual([false, true, false, false, false]);
+    expect([1, 2, 3].map((len) => hit(['if_len', { n: two }], { len }))).toEqual([false, true, false]);
+    expect([2, 3, 6].map((len) => hit(['if_len', { n: far }], { len }))).toEqual([false, true, true]);
+    expect([0, 1, 2].map((up) => hit(['if_up', { n: 'at most 1 target' }], { up }))).toEqual([true, true, false]);
+    expect([1, 2, 3].map((up) => hit(['if_up', { n: '2+ targets' }], { up }))).toEqual([false, true, true]);
+    expect([0, 1].map((up) => hit(['if_up', { n: 'no target' }], { up }))).toEqual([true, false]);
+    expect([1, 2, 5].map((empty) => hit(['if_empty', { n: '2' }], { empty }))).toEqual([false, true, true]);
+  });
+
+  it('an effect fires at most 5 times a matrix, its conditions are not limited', () => {
+    const svc = svcOf([st(['on_pick'], ['if_code', { a: '4B' }], ['data'])]);
+    const s = play(svc, [...Array.from({ length: 8 }, (): E => ['pick', { code: 'E5' }]), ...Array.from({ length: 7 }, (): E => ['pick'])]);
+    expect(s.data).toBe(25);
+    expect(s.lines.filter((l) => l.dim)).toHaveLength(1);
+  });
+
+  it('double works on the next effect only, also across a condition', () => {
+    const svc = svcOf([st(['on_up'], ['amp'], ['if_empty', { n: '1' }], ['data'], ['boost'])]);
+    expect(play(svc, [['upload']])).toMatchObject({ data: 10, boost: 0.1 });
+  });
+
+  it('"only every" counts through the room', () => {
+    const svc = svcOf([st(['on_up'], ['every', { n: '3' }], ['data'])]);
+    const a = play(svc, [['upload'], ['upload']]);
+    expect(a.data).toBe(0);
+    expect(play(svc, [['upload']], 100, newSvcState(keptOf(svc, a))).data).toBe(5);
+  });
+
+  it('a counter lasts a matrix, a safe lasts the room; taking empties the counter', () => {
+    const svc = EXAMPLES.relay();
+    const [count, safe] = [svc.stacks[0].b[2].id, svc.stacks[1].b[1].id];
+    const s = play(svc, [['pick'], ['pick'], ['pick', { len: 2 }], ['end']]);
+    expect(s.vals).toEqual({ [count]: 0, [safe]: 2 });
+    expect(keptOf(svc, s).vals).toEqual({ [safe]: 2 });
+    expect(play(svc, [['all']], 100, newSvcState(keptOf(svc, s))).data).toBe(4);
+  });
+
+  it('a reading block without a wire does nothing', () => {
+    expect(play(svcOf([st(['on_end'], ['usedata'], ['move'])]), [['end']])).toMatchObject({ data: 0, lines: [] });
+  });
+
+  it('bank: empty slots at Disconnect become boost in a later matrix', () => {
+    const svc = EXAMPLES.bank();
+    const a = play(svc, [['dc', { empty: 4 }], ['end']]);
+    expect(a.boost).toBe(0);
+    expect(play(svc, [['all']], 100, newSvcState(keptOf(svc, a))).boost).toBe(0.2);
+  });
+
+  it('clean: next-cell moves count double and pay at 5+', () => {
+    const svc = EXAMPLES.clean();
+    expect(play(svc, [['pick'], ['pick'], ['end']]).data).toBe(0);
+    expect(play(svc, [['pick'], ['pick'], ['pick'], ['end']]).data).toBe(12);
+  });
+
+  it('keep picking opens the matrix', () => {
+    const s = play(svcOf([st(['on_all'], ['goon'])]), [['all']]);
+    expect(s.open).toBe(true);
+    expect(s.lines[0].text).toContain('keep picking');
+  });
+
+  it('stacks on one hook run from top to bottom, then from the left', () => {
+    const low = mkStack(0, 90, [['on_end'], ['data']]), right = mkStack(50, 10, [['on_end'], ['boost']]), left = mkStack(0, 10, [['on_end'], ['add', { v: '1' }]]);
+    expect(play(svcOf([low, right, left]), [['end']]).lines.map((l) => l.text)).toEqual(['R1 += 1 → 1 · +0.1 boost · +5 data']);
+  });
+});
+
+describe('service CPU', () => {
+  it('each copy of a block costs half more', () => {
+    expect(cpuOf(svcOf([st(['on_up'], ['add'])]))).toBe(6);
+    expect(cpuOf(svcOf([st(['on_up'], ['add'], ['add'], ['add'])]))).toBe(2 + 4 + 6 + 8);
+  });
+  it('over the server limit nothing runs, and it is told once', () => {
+    const s = play(svcOf([st(['on_up'], ['data'], ['boost'])]), [['upload'], ['upload']], 10);
+    expect(s).toMatchObject({ data: 0, boost: 0 });
+    expect(s.lines).toEqual([{ text: expect.stringContaining('CPU 20% / 10%'), dim: true }]);
+  });
+  it('every example fits server v1', () => {
+    for (const make of Object.values(EXAMPLES)) expect(cpuOf(make())).toBeLessThanOrEqual(40);
+  });
+});
+
+describe('service rules', () => {
+  const list = (...b: B[]) => b.map(([t, p]) => mkBlock(t, p));
+  it('rejects what cannot work, with a reason', () => {
+    expect(why(list(['on_pick'], ['data']))).toMatch('condition first');
+    expect(why(list(['on_pick'], ['if_code'], ['data']))).toBeNull();
+    expect(why(list(['on_up'], ['goon']))).toMatch('only works under');
+    expect(why(list(['on_all'], ['goon']))).toBeNull();
+    expect(why(list(['on_all'], ['amp'], ['goon']))).toMatch('cannot be doubled');
+    expect(why(list(['on_all'], ['amp'], ['if_up'], ['data']))).toBeNull();
+  });
+
+  it('finds loops of wires', () => {
+    const svc = svcOf([], [['a', 'b'], ['b', 'c']]);
+    expect(reaches(svc, 'a', 'c')).toBe(true);
+    expect(reaches(svc, 'c', 'a')).toBe(false);
+  });
+
+  it('compiles a program to a sentence and warns about a loose input', () => {
+    expect(compileRules(EXAMPLES.bank()).map((r) => r.text)).toEqual([
+      'When you press Disconnect: R1 counts empty slots (this matrix).',
+      'When every target is in: +0.05 boost for each point in R2.',
+      'When a matrix ends: safe R2 takes everything from R1 (kept for the room).',
+    ]);
+    expect(compileRules(svcOf([st(['on_end'], ['usedata'])])).map((r) => r.kind)).toEqual(['', 'warn']);
+    expect(compileRules(svcOf([st(['data'])]))[0].kind).toBe('idle');
+  });
+});
+
+describe('a saved service', () => {
+  it('comes back the same', () => {
+    const svc = EXAMPLES.bank();
+    expect(cleanService(JSON.parse(JSON.stringify(svc)), CODES)).toEqual(svc);
+  });
+  it('loses what the game does not know', () => {
+    const svc = EXAMPLES.relay(), [count, safe, read] = [svc.stacks[0].b[2].id, svc.stacks[1].b[1].id, svc.stacks[2].b[1].id];
+    const bad = JSON.parse(JSON.stringify(svc));
+    bad.stacks[0].b.push({ id: 'k9001', t: 'nope', p: {} });
+    bad.stacks[0].b[1].p.n = '<img src=x>';
+    bad.links.push(['gone', read], [safe, count], [count, read], [safe, safe]);
+    const out = cleanService(bad, CODES);
+    expect(out.stacks[0].b.map((b) => b.t)).toEqual(['on_pick', 'if_len', 'add']);
+    expect(out.stacks[0].b[1].p.n).not.toContain('<');
+    expect(out.links).toEqual(svc.links);
+  });
+  it('survives junk', () => {
+    for (const junk of [undefined, null, 5, 'x', {}, { stacks: 3 }, { stacks: [null, { b: 1 }], links: [1, ['a']] }]) expect(cleanService(junk, CODES)).toEqual({ stacks: [], links: [] });
+  });
+  it('turns a code the company does not use into one it does', () => {
+    expect(cleanService(svcOf([st(['on_pick'], ['if_code', { a: 'LL' }])]), CODES).stacks[0].b[1].p.a).toBe('4B');
+  });
+});
