@@ -1,5 +1,8 @@
 /* Rootkit's service editor (serviceEditor.ts): a full-window dialog. --c is the block's category colour, --rc a counter's wire. */
 .c-hook{--c:#ffb547}.c-cond{--c:#4fc8ff}.c-act{--c:#5af2a8}.c-mod{--c:#ff9ee8}.c-rule{--c:#ff8a4c}.c-reg{--c:#b9a6ff}
+/* a block that pays wears the colour of what it pays */
+.svcEd :is([data-t='data'],[data-t='usedata']){--c:var(--data)}
+.svcEd :is([data-t='boost'],[data-t='use']){--c:var(--boost)}
 
 .result.modal.svcEd{max-width:none;width:100%;height:calc(100dvh - 32px);margin:0;padding:0;gap:0;overflow:hidden}
 .svcRoot{flex:1;min-height:0;display:flex;flex-direction:column}
@@ -14,7 +17,8 @@
 .svcBar s{position:absolute;inset:0 0 0 auto;background:repeating-linear-gradient(135deg,#2a3542 0 4px,#121a23 4px 8px)}
 .svcCpu.hi i{background:#ffb547}
 .svcCpu.over i{background:var(--bad)}
-.svcCpu.over b{color:var(--bad)}
+.svcCpu.over b,.meta.svcOver{color:var(--bad)}
+.meta.svcOver{margin:8px 0 0;text-align:right}
 .svcHead select.btn{background:var(--panel);cursor:var(--hit)}
 .svcHead :disabled{opacity:.4;cursor:var(--cur)}
 

@@ -1327,6 +1327,7 @@ function showShop(restock = true) {
   checkpoint('shop');
   const cr = (n: number) => money(n);
   const off = (n: number) => (R.credits < n ? ' disabled' : '');
+  const over = !!R.service && cpuOf(R.service) > serverCap(R.items);
   // Reroll sits above the shelf, on the right; the rack slot is the last chip of your rack (owned).
   showResult(true, "<h2>Black market</h2><p class='meta'>"
     + (R.charges ? "<span class='bnt'>bonus</span> ×2 data charge ×" + R.charges + ' · ' : '') + 'items stay for the whole run</p>' + owned(true)
@@ -1336,7 +1337,8 @@ function showShop(restock = true) {
       (R.credits < ITEMS[id].price || rackFull(R, id) ? ' poor' : '') + (id === R.hold ? ' locked' : '')))).join('')
     + (R.shelf.length ? '' : "<div class='dslot empty'>sold out</div>") + '</div>' + hotkeyZone() + upsZone() + zipZone() + "<div class='row'>"
     + "<span class='meta shopCr'>credits " + money(R.credits) + '</span>'
-    + "<button class='btn' id='viewMatrix'>View matrix</button><button class='btn' id='shopCatalog'>Catalog</button><button class='btn' id='leaveShop'>Continue ›</button></div>");
+    + "<button class='btn' id='viewMatrix'>View matrix</button><button class='btn' id='shopCatalog'>Catalog</button><button class='btn' id='leaveShop'" + (over ? " disabled aria-describedby='svcOver'" : '') + '>Continue ›</button></div>'
+    + (over ? "<p class='meta svcOver' id='svcOver'>Your service needs " + cpuOf(R.service!) + '% CPU, the server has ' + serverCap(R.items) + '%. Edit the service or upgrade the server to continue.</p>' : ''));
   fold($('modalBox').querySelector('.dfold')!);
   $('shopCatalog').onclick = () => showCatalog(() => showShop(false));
   $('viewMatrix').onclick = () => peek(true);
@@ -1587,7 +1589,7 @@ function startChoice() {
   for (const b of $('modalBox').querySelectorAll<HTMLElement>('[data-pick]'))
     b.onclick = () => { if (setBossIce(R, b.dataset.pick as IceId)) startChoice(); };
 }
-const isOpen = (i: number) => companyOpen(breached(), i);
+const isOpen = (i: number) => companyOpen(runMode ? [...breached(), ...ROOTKIT_NEEDS] : breached(), i); // Rootkit opens with all of them breached
 let firmAt = 0;
 const firmCard = (co: Company | undefined, i: number) => {
   const face = (side: string, body: string) => "<div class='fface " + side + "'>" + body + '</div>';
@@ -1644,7 +1646,9 @@ function pickMode(seed: number, back: Mode) {
     + "<button class='mode' id='modeContract'><b>Contract</b><span>Breach companies room by room. Each one opens the next, each win opens a harder entry.</span></button>"
     + (n === all ? "<button class='mode' id='modeRootkit'><b>" + POLY_ICO + "Rootkit</b><span>The same companies, with your own server in the rack. Build a service from blocks and it runs on every matrix.</span></button>"
       : "<div class='mode locked' tabindex='0' role='group' aria-label='Rootkit, locked: " + n + ' of ' + all + " companies breached'><b>" + POLY_ICO + "rootkit.pkg</b><span>Locked. Breach all five companies to install the second mode: your own server, running programs you build from blocks.</span><span class='inst'><i>" + '■'.repeat(n) + '</i>' + '□'.repeat(all - n)
-        + ' ' + Math.round((n / all) * 100) + '% · ' + n + '/' + all + " payloads</span><span class='meta'>" + ROOTKIT_NEEDS.map((id) => (got.includes(id) ? "<em class='ok'>✓ " + id + '</em>' : id === next ? id : '???')).join(' · ') + '</span></div>')
+        + ' ' + Math.round((n / all) * 100) + '% · ' + n + '/' + all + " payloads</span><span class='meta'>" + ROOTKIT_NEEDS.map((id) => (got.includes(id) ? "<em class='ok'>✓ " + id + '</em>' : id === next ? id : '???')).join(' · ') + '</span></div>'
+        // shortcut: open to everyone while the mode is being tested, remove this tile before the release
+        + "<button class='mode' id='modeRootkit'><b>" + POLY_ICO + "Rootkit · test</b><span>Open early for testing, with every company unlocked. Needs no breaches and unlocks nothing.</span></button>")
     + "</div><div class='row'><button class='btn' id='closeModes'>Close</button></div>");
   const close = () => setMode(back === 'run' ? 'daily' : back);
   $('closeModes').onclick = close;
@@ -1655,9 +1659,10 @@ function pickMode(seed: number, back: Mode) {
 
 // Rootkit: the service editor in the dialog. Every change is saved with the run.
 function editService(label: string, done: () => void, esc = false) {
-  showResult(true, editorHtml(label));
+  $('modal').onkeydown = null; // the dialog before it may still close on Esc
+  showResult(true, editorHtml(label, rich));
   mountEditor($('modalBox'), {
-    service: R.service!, cap: serverCap(R.items), ver: serverVer(R.items), codes: COMPANIES[R.company].codes, esc, done: () => { $('modal').onkeydown = null; done(); },
+    service: R.service!, cap: serverCap(R.items), ver: serverVer(R.items), codes: COMPANIES[R.company].codes, esc, rich, done,
     save: (s) => { R.service = s; if (cur) { cur.R.service = structuredClone(s); saveRun(cur); } },
   });
 }
@@ -1670,7 +1675,7 @@ function startService() {
 function showService() {
   const regs = blocksOf(R.service!).filter((b) => BLOCKS[b.t].write).sort((a, b) => a.n! - b.n!);
   showResult(true, "<h2>night.service</h2><p class='meta'>cpu " + cpuOf(R.service!) + '% / ' + serverCap(R.items) + "% · edit it in the shop between rooms</p><ol class='svcRules'>"
-    + (compileRules(R.service!).map((r) => "<li class='" + r.kind + "'>" + r.text + '</li>').join('') || "<li class='idle'>No programs yet.</li>") + '</ol>'
+    + (compileRules(R.service!).map((r) => "<li class='" + r.kind + "'>" + rich(r.text) + '</li>').join('') || "<li class='idle'>No programs yet.</li>") + '</ol>'
     + (regs.length ? "<p class='meta'>" + regs.map((b) => regName(b) + (BLOCKS[b.t].write === 'room' ? ' ▣ room' : ' ◇ matrix') + " <b class='svc'>" + +(M.svc?.vals[b.id] ?? 0) + '</b>').join(' · ') + '</p>' : '')
     + "<div class='row'><button class='btn' id='closeService'>Close</button></div>");
   const close = () => { hideResult(); focusGrid(); };

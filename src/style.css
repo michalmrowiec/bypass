@@ -1139,7 +1139,7 @@ button.chip#editService:hover{border-color:var(--mint)}
 @media (prefers-reduced-motion:reduce){.lg-ring.dashed,.lg-q{animation:none}}
 .result .btn.go{border-color:var(--mint-dim);color:var(--mint)}
 .result .btn.go:hover:not(:disabled){border-color:var(--mint);background:var(--mint-faint)}
-.result .btn.go:disabled{opacity:.35;cursor:var(--cur)}
+.result :is(.btn.go,#leaveShop):disabled{opacity:.35;cursor:var(--cur)}
 .result .btn.exit{border-color:color-mix(in srgb,var(--gold) 55%,transparent);color:var(--gold)}
 .result .btn.exit:hover{border-color:var(--gold);background:color-mix(in srgb,var(--gold) 8%,transparent)}
 .result .fine{font-size:11px;opacity:.75}

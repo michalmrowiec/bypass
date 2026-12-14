@@ -17,18 +17,19 @@ const color = (b: Block) => WIRE[((b.n ?? 1) - 1) % WIRE.length];
 const plate = (v?: number) => (v ? "<em class='vplate v" + v + "'>v" + v + '</em>' : ''); // as on the items
 const SNAP = 34, MOVED = 4; // px: how close a stack snaps on; a shorter move is a click
 
-export const editorHtml = (done: string) => "<div class='svcRoot'><header class='svcHead'><h2>rootkit</h2><span class='svcFile'>~/services/<b>night.service</b></span>"
+export const editorHtml = (done: string, rich: Rich) => "<div class='svcRoot'><header class='svcHead'><h2>rootkit</h2><span class='svcFile'>~/services/<b>night.service</b></span>"
   + "<span class='svcCpu' id='svcCpu'>CPU <span class='svcBar'><i></i><s></s></span><b></b></span><span class='svcGrow'></span>"
   + "<select class='btn' id='svcEx' aria-label='Load an example service'><option value=''>examples…</option>" + Object.entries(EXAMPLES).map(([k, make]) => { const v = versionOf(make()); return "<option value='" + k + "'>" + k + (v > 1 ? ' · v' + v : '') + '</option>'; }).join('') + '</select>'
   + "<button class='btn' id='svcClear'>Clear</button><button class='btn go' id='svcDone'>" + done + '</button></header>'
   + "<div class='svcApp'><aside id='svcPal' aria-label='Blocks'>" + (Object.keys(CATS) as Cat[]).map((c) => "<div class='svcGrp c-" + c + "'><h3>" + CATS[c] + '</h3>'
-    + (Object.keys(BLOCKS) as BlockType[]).filter((t) => BLOCKS[t].c === c).map((t) => "<button class='svcPi " + c + "' data-t='" + t + "'><span>" + ico(t) + labelOf(t) + '</span>' + plate(BLOCKS[t].v) + '<i>' + (BLOCKS[t].once ? '1× · ' : '') + '<b>' + costPct(t) + '%</b></i></button>').join('') + '</div>').join('') + '</aside>'
+    + (Object.keys(BLOCKS) as BlockType[]).filter((t) => BLOCKS[t].c === c).map((t) => "<button class='svcPi " + c + "' data-t='" + t + "'><span>" + ico(t) + rich(labelOf(t)) + '</span>' + plate(BLOCKS[t].v) + '<i>' + (BLOCKS[t].once ? '1× · ' : '') + '<b>' + costPct(t) + '%</b></i></button>').join('') + '</div>').join('') + '</aside>'
   + "<section id='svcWrap' aria-label='Canvas'><div id='svcCv'><svg id='svcWires' aria-hidden='true'></svg><div id='svcSt'></div></div>"
   + "<p class='svcEmpty'>Drop a hook here, then blocks under it.<br>Or load one of the examples.</p>"
   + "<div class='svcView'><button class='btn' data-z='-1' aria-label='Zoom out'>−</button><span id='svcZoom'>100%</span><button class='btn' data-z='1' aria-label='Zoom in'>+</button><button class='btn' data-z='0'>reset view</button></div></section>"
   + "<aside id='svcSide'><section><h3>What it does</h3><p id='svcHelp' aria-live='polite'></p></section><section><h3>Compiled rules</h3><ol class='svcRules' id='svcRules'></ol></section></aside></div></div>";
 
-export interface EditorOpts { service: Service; cap: number; ver: number; codes: string[]; esc: boolean; save: (s: Service) => void; done: () => void }
+type Rich = (text: string) => string; // the game's colours for data and boost in a text
+export interface EditorOpts { service: Service; cap: number; ver: number; codes: string[]; esc: boolean; rich: Rich; save: (s: Service) => void; done: () => void }
 
 export function mountEditor(dialog: HTMLElement, o: EditorOpts): void {
   dialog.classList.add('svcEd');
@@ -45,7 +46,7 @@ export function mountEditor(dialog: HTMLElement, o: EditorOpts): void {
     return undefined;
   };
   const drop = (s: Stack) => { svc.stacks = svc.stacks.filter((k) => k !== s); };
-  const say = (title: string, text: string, bad = false) => { help.innerHTML = '<b>' + title + '</b><br>' + text; help.classList.toggle('bad', bad); };
+  const say = (title: string, text: string, bad = false) => { help.innerHTML = '<b>' + o.rich(title) + '</b><br>' + o.rich(text); help.classList.toggle('bad', bad); };
   // What the next copy of a block costs.
   const placed = (t: BlockType) => (BLOCKS[t].uniq ? 0 : blocksOf(svc).filter((b) => b.t === t).length);
   const showHelp = (t: BlockType) => {
@@ -58,7 +59,7 @@ export function mountEditor(dialog: HTMLElement, o: EditorOpts): void {
     const d = BLOCKS[b.t], src = d.read && sourceOf(svc, b.id);
     return "<div class='svcBlk c-" + d.c + ' ' + d.c + (on ? '' : ' off') + (twice ? ' twice' : '') + (b.id === sel ? ' sel' : '') + "' tabindex='0' role='group' aria-label='" + labelOf(b.t) + "' data-b='" + b.id + "' data-t='" + b.t + "' style='margin-left:" + lvl * 16 + "px'>"
       + (d.read ? "<button class='port in" + (src ? ' on' : '') + "' data-pin='" + b.id + "' aria-label='Input: " + (src ? regName(src) : 'no wire') + "'" + (src ? " style='--rc:" + color(src) + "'" : '') + '></button>' : '') + ico(b.t)
-      + d.parts.map((x) => (typeof x === 'string' ? '<span>' + x + '</span>' : "<select data-k='" + x.k + "' aria-label='" + labelOf(b.t) + "'>" + optsOf(x, o.codes).map((v) => '<option' + (v === b.p[x.k] ? ' selected' : '') + '>' + v + '</option>').join('') + '</select>')).join('')
+      + d.parts.map((x) => (typeof x === 'string' ? '<span>' + o.rich(x) + '</span>' : "<select data-k='" + x.k + "' aria-label='" + labelOf(b.t) + "'>" + optsOf(x, o.codes).map((v) => '<option' + (v === b.p[x.k] ? ' selected' : '') + '>' + v + '</option>').join('') + '</select>')).join('')
       + (twice ? "<span class='x2'>×2</span>" : '')
       + (d.write ? "<span class='reg' style='--rc:" + color(b) + "'>" + regName(b) + (d.write === 'room' ? ' ▣' : ' ◇') + "</span><button class='port out on" + (wire?.from === b.id ? ' wait' : '') + "' data-pout='" + b.id + "' aria-label='Output of " + regName(b) + "' style='--rc:" + color(b) + "'></button>" : '') + '</div>';
   };
@@ -84,11 +85,12 @@ export function mountEditor(dialog: HTMLElement, o: EditorOpts): void {
     const cpu = cpuOf(svc), el = q('#svcCpu');
     el.classList.toggle('hi', cpu > o.cap * 0.8);
     el.classList.toggle('over', cpu > o.cap);
+    q<HTMLButtonElement>('#svcDone').disabled = cpu > o.cap && !o.esc; // the shop lets you back out to buy a server, and holds its own Continue
     q('.svcBar i').style.width = Math.min(cpu, 100) + '%';
     q('.svcBar s').style.width = 100 - o.cap + '%';
     q('.svcCpu b').textContent = cpu + '% / ' + o.cap + '%';
-    q('#svcRules').innerHTML = (cpu > o.cap ? "<li class='over'>Too much CPU for this server: the service will not start.</li>" : '')
-      + (compileRules(svc).map((r) => "<li class='" + r.kind + "'>" + r.text + '</li>').join('') || "<li class='idle'>Drop a hook on the canvas to start a program.</li>");
+    q('#svcRules').innerHTML = (cpu > o.cap ? "<li class='over'>Too much CPU for this server. Remove blocks" + (o.esc ? ' or upgrade the server before you leave the shop.' : ' to start the run.') + '</li>' : '')
+      + (compileRules(svc).map((r) => "<li class='" + r.kind + "'>" + o.rich(r.text) + '</li>').join('') || "<li class='idle'>Drop a hook on the canvas to start a program.</li>");
     if (focused) st.querySelector<HTMLElement>(".svcBlk[data-b='" + focused + "']")?.focus({ preventScroll: true });
     drawWires();
   }
