@@ -103,7 +103,7 @@ describe('service in the run', () => {
   });
 
   it('the same seed deals the same service start, restarts included', () => {
-    const s = rootkit({ service: svcOf(mkStack(0, 0, [['on_start'], ['add', { v: 'empty slots' }], ['data']])) });
+    const s = rootkit({ service: svcOf(mkStack(0, 0, [['on_start'], ['add', { v: 'empty buffer slots' }], ['data']])) });
     expect(dealBoard(5, s).m.svc).toEqual(dealBoard(5, s).m.svc);
     expect(s.svcKept).toBeUndefined();
   });

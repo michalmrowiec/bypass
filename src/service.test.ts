@@ -156,7 +156,7 @@ describe('service rules', () => {
 
   it('compiles a program to a sentence and warns about a loose input', () => {
     expect(compileRules(EXAMPLES.bank()).map((r) => r.text)).toEqual([
-      'When you press Disconnect: R1 += empty slots (from 0 in every matrix).',
+      'When you press Disconnect: R1 += empty buffer slots (from 0 in every matrix).',
       'When every target is in: +0.05 boost for each point in R2.',
       'When a matrix ends: R2 keeps the points of R1 for the whole room.',
     ]);
@@ -180,6 +180,10 @@ describe('a saved service', () => {
     expect(out.stacks[0].b.map((b) => b.t)).toEqual(['on_pick', 'if_len', 'add']);
     expect(out.stacks[0].b[1].p.n).not.toContain('<');
     expect(out.links).toEqual(svc.links);
+  });
+  it('reads the old name of the empty buffer slots', () => {
+    const old = JSON.parse(JSON.stringify(EXAMPLES.bank()).replace('empty buffer slots', 'empty slots'));
+    expect(cleanService(old, CODES).stacks[0].b[1].p.v).toBe('empty buffer slots');
   });
   it('keeps only the blocks its server unlocked', () => {
     const ts = (v: number) => cleanService(EXAMPLES.overrun(), CODES, v).stacks.map((s) => s.b.map((b) => b.t).join(' '));

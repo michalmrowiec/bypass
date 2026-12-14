@@ -52,7 +52,7 @@ export const BLOCKS: Record<BlockType, BlockDef> = {
 
   goon: { v: 3, c: 'rule', cost: 8, uniq: true, once: true, needs: 'all', parts: ["matrix won't end: keep picking"], say: () => 'the matrix does not end, keep picking until the buffer is full or press Disconnect', help: 'Use under “when every target is in”. The matrix stays open, so you can fill the buffer and stop with Disconnect whenever you like.' },
 
-  add: { c: 'reg', cost: 2, dbl: true, write: 'matrix', parts: ['add', { k: 'v', o: ['1', 'empty slots', 'uploaded targets', 'move length'] }, 'to this counter'], say: (p, m, _s, me) => me + ' += ' + (p.v === '1' ? m : (m > 1 ? m + ' × ' : '') + p.v) + ' (from 0 in every matrix)', help: 'A counter: it adds to itself each time it runs and starts from 0 in every matrix. To save points for a later matrix, use “keep … for the whole room” (v2). Wire its right port to the blocks that should read it.' },
+  add: { c: 'reg', cost: 2, dbl: true, write: 'matrix', parts: ['add', { k: 'v', o: ['1', 'empty buffer slots', 'uploaded targets', 'move length'] }, 'to this counter'], say: (p, m, _s, me) => me + ' += ' + (p.v === '1' ? m : (m > 1 ? m + ' × ' : '') + p.v) + ' (from 0 in every matrix)', help: 'A counter: it adds to itself each time it runs and starts from 0 in every matrix. To save points for a later matrix, use “keep … for the whole room” (v2). Wire its right port to the blocks that should read it.' },
   move: { v: 2, c: 'reg', cost: 3, read: true, write: 'room', parts: ['keep the wired counter for the whole room'], say: (_p, _m, src, me) => me + ' keeps the points of ' + src + ' for the whole room', help: 'Takes the points out of the wired counter and holds them until the room ends, so a later matrix can pay them out. Points already paid out are gone.' },
   use: { v: 2, c: 'reg', cost: 4, dbl: true, read: true, parts: ['+0.05 boost per point in the wired counter'], say: (_p, m, src) => '+' + round(0.05 * m) + ' boost for each point in ' + src, help: 'Wire a counter into the left port. A counter at 6 gives +0.3 boost. Paying uses the points up, once every payout of that moment has read them.' },
   usedata: { c: 'reg', cost: 3, dbl: true, read: true, parts: ['+2 data per point in the wired counter'], say: (_p, m, src) => '+' + 2 * m + ' data for each point in ' + src, help: 'Wire a counter into the left port. A counter at 6 gives +12 data. Paying uses the points up, once every payout of that moment has read them.' },
@@ -168,7 +168,7 @@ function run(b: Block, m: number, x: SvcCtx, st: SvcState, paid: Record<string, 
       if (!x.empty) return ''; // nothing left to pick into
       st.open = true; return "matrix won't end: keep picking";
     case 'add': {
-      const n = m * ({ 1: 1, 'empty slots': x.empty, 'uploaded targets': x.up, 'move length': x.len }[b.p.v] ?? 0);
+      const n = m * ({ 1: 1, 'empty buffer slots': x.empty, 'uploaded targets': x.up, 'move length': x.len }[b.p.v] ?? 0);
       st.vals[b.id] = (st.vals[b.id] ?? 0) + n;
       return n ? regName(b) + ' += ' + n + ' → ' + st.vals[b.id] : '';
     }
@@ -230,7 +230,7 @@ export function cleanService(raw: unknown, codes: string[], ver = 3): Service {
     for (const x of s.b) {
       const d = x && Object.hasOwn(BLOCKS, x.t) && BLOCKS[x.t];
       if (!d || (d.v ?? 1) > ver || (d.uniq && used.has(x.t)) || (d.ev && b.length) || !fresh(x.id)) continue;
-      const block: Block = { id: x.id, t: x.t, p: Object.fromEntries(choices(x.t).map((o) => { const all = optsOf(o, codes), v = x.p?.[o.k]; return [o.k, all.includes(v) ? v : all[0]]; })) };
+      const block: Block = { id: x.id, t: x.t, p: Object.fromEntries(choices(x.t).map((o) => { const all = optsOf(o, codes), v = x.p?.[o.k] === 'empty slots' ? 'empty buffer slots' : x.p?.[o.k]; return [o.k, all.includes(v) ? v : all[0]]; })) };
       if (why([...b, block])) continue;
       if (d.write && Number.isInteger(x.n) && x.n! > 0 && !nums.has(x.n!)) nums.add(block.n = x.n!);
       used.add(x.t);
@@ -251,7 +251,7 @@ export const EXAMPLES = {
   uploads: (): Service => ({ stacks: [mkStack(40, 40, [['on_up'], ['data'], ['boost']])], links: [] }),
   // Empty slots at Disconnect go to a safe; a full matrix later in the room turns them into boost.
   bank: (): Service => {
-    const a = mkStack(40, 40, [['on_dc'], ['add', { v: 'empty slots' }]]), b = mkStack(40, 170, [['on_end'], ['move']]), c = mkStack(560, 40, [['on_all'], ['use']]);
+    const a = mkStack(40, 40, [['on_dc'], ['add', { v: 'empty buffer slots' }]]), b = mkStack(40, 170, [['on_end'], ['move']]), c = mkStack(560, 40, [['on_all'], ['use']]);
     return numberCounters({ stacks: [a, b, c], links: [[a.b[1].id, b.b[1].id], [b.b[1].id, c.b[1].id]] });
   },
   // Moves to the next cell count double and pay data at the end.
