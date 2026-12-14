@@ -33,7 +33,7 @@ describe('service engine', () => {
     expect([0, 1, 2, 3, 6].map((len) => hit(['if_len', { n: one }], { len }))).toEqual([false, true, false, false, false]);
     expect([1, 2, 3].map((len) => hit(['if_len', { n: two }], { len }))).toEqual([false, true, false]);
     expect([2, 3, 6].map((len) => hit(['if_len', { n: far }], { len }))).toEqual([false, true, true]);
-    expect([0, 1, 2].map((up) => hit(['if_up', { n: 'at most 1 target' }], { up }))).toEqual([true, true, false]);
+    expect([0, 1, 2].map((up) => hit(['if_up', { n: '0 or 1 targets' }], { up }))).toEqual([true, true, false]);
     expect([1, 2, 3].map((up) => hit(['if_up', { n: '2+ targets' }], { up }))).toEqual([false, true, true]);
     expect([0, 1].map((up) => hit(['if_up', { n: 'no target' }], { up }))).toEqual([true, false]);
     expect([1, 2, 5].map((empty) => hit(['if_empty', { n: '2' }], { empty }))).toEqual([false, true, true]);
@@ -65,6 +65,11 @@ describe('service engine', () => {
     expect(s.vals).toEqual({ [count]: 0, [safe]: 2 });
     expect(keptOf(svc, s).vals).toEqual({ [safe]: 2 });
     expect(play(svc, [['all']], 100, newSvcState(keptOf(svc, s))).data).toBe(4);
+  });
+
+  it('a counter has no limit', () => {
+    const svc = svcOf([st(['on_pick'], ['if_empty'], ['add'])]);
+    expect(Object.values(play(svc, Array.from({ length: 8 }, () => ['pick'])).vals)).toEqual([8]);
   });
 
   it('a reading block without a wire does nothing', () => {
@@ -113,6 +118,12 @@ describe('service CPU', () => {
 });
 
 describe('service rules', () => {
+  it('counters are numbered from R1 with no gaps', () => {
+    const svc = svcOf([st(['on_up'], ['add'], ['add'], ['add'])]), [, a, b, c] = svc.stacks[0].b;
+    svc.stacks[0].b = [svc.stacks[0].b[0], mkBlock('add'), c, b]; // a is gone, a new one stands on top
+    numberCounters(svc);
+    expect([a.n, b.n, c.n, svc.stacks[0].b[1].n]).toEqual([1, 1, 2, 3]);
+  });
   const list = (...b: B[]) => b.map(([t, p]) => mkBlock(t, p));
   it('rejects what cannot work, with a reason', () => {
     expect(why(list(['on_pick'], ['data']))).toMatch('condition first');
@@ -131,7 +142,7 @@ describe('service rules', () => {
 
   it('compiles a program to a sentence and warns about a loose input', () => {
     expect(compileRules(EXAMPLES.bank()).map((r) => r.text)).toEqual([
-      'When you press Disconnect: R1 counts empty slots (this matrix).',
+      'When you press Disconnect: R1 += empty slots (from 0 in every matrix).',
       'When every target is in: +0.05 boost for each point in R2.',
       'When a matrix ends: safe R2 takes everything from R1 (kept for the room).',
     ]);

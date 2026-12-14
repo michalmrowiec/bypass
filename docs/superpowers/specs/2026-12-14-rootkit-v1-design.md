@@ -120,15 +120,15 @@ Koszt to % pełnego serwera. Kopie tego samego bloczka drożeją: druga kosztuje
 | +0.1 boost | 10% | 1 na service |
 | double the next block | 10% | 1 na service; tylko data, boost i liczniki; nie sumuje się |
 | matrix won't end: keep picking | 16% | 1 na service, raz na matrycę, tylko pod „every target is in” |
-| count [1 / empty slots / uploaded targets / move length] this matrix | 4% | wyjście kabla |
+| add [1 / empty slots / uploaded targets / move length] to this counter | 4% | wyjście kabla |
 | take all from the wired counter into a safe | 6% | wejście i wyjście; trzyma do końca pokoju |
 | +0.05 boost per point in the wired counter | 8% | wejście |
 | +2 data per point in the wired counter | 6% | wejście |
 
 Pozostałe zasady z sesji, z jedną poprawką:
-- bloczek z efektem odpala się najwyżej 5 razy na matrycę. **Warunki nie mają limitu** (w makiecie miały, przez co program pod „pick” gasł po 5. picku, nawet gdy warunek nie zaszedł);
+- bloczek z efektem odpala się najwyżej 5 razy na matrycę; liczniki i sejfy bez limitu (decyzja gracza, 2026-12-14). **Warunki nie mają limitu** (w makiecie miały, przez co program pod „pick” gasł po 5. picku, nawet gdy warunek nie zaszedł);
 - jedno wejście = jeden kabel, pętle są blokowane;
-- numery R1, R2… są stałe, a usunięty licznik zwalnia swój numer;
+- numery R1, R2… są zawsze bez luk: po usunięciu licznika dalsze się przesuwają (zmiana gracza, 2026-12-14);
 - service nic nie płaci bez wgranego targetu, tak jak daemony.
 
 ### „Matrix won't end: keep picking”

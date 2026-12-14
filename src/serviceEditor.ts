@@ -1,7 +1,7 @@
 // The service editor: stacks of blocks on a canvas, wires between counters. Knows the service rules, nothing of the run.
 import './service.css';
 import {
-  BLOCKS, blocksOf, compileRules, connect, costPct, cpuOf, EXAMPLES, labelOf, mkBlock, nid, numberCounters, optsOf, regName, sourceOf, why,
+  BLOCKS, blocksOf, compileRules, connect, costPct, cpuOf, EXAMPLES, labelOf, limitOf, mkBlock, nid, numberCounters, optsOf, regName, sourceOf, why,
   type Block, type BlockType, type Cat, type Service, type Stack,
 } from './service';
 
@@ -47,7 +47,7 @@ export function mountEditor(dialog: HTMLElement, o: EditorOpts): void {
   const say = (title: string, text: string, bad = false) => { help.innerHTML = '<b>' + title + '</b><br>' + text; help.classList.toggle('bad', bad); };
   const showHelp = (t: BlockType) => {
     const d = BLOCKS[t];
-    say(labelOf(t), costPct(t) + '% CPU' + (d.once ? ' · once per matrix' : '') + (d.uniq ? ' · one per service' : '') + '<br>' + d.help + (d.uniq ? '' : '<br><small>Each extra copy costs half its price more.</small>'));
+    say(labelOf(t), costPct(t) + '% CPU' + (d.once ? ' · once per matrix' : /act|reg/.test(d.c) && !d.write ? ' · up to ' + limitOf(t) + '× per matrix' : '') + (d.uniq ? ' · one per service' : '') + '<br>' + d.help + (d.uniq ? '' : '<br><small>Each extra copy costs half its price more.</small>'));
   };
   const intro = () => say('Blocks', 'Drag a block onto the canvas, or click it to add it under the selected one. Wire a counter from its right port to a block’s left port. Click a wire to unplug it.');
 

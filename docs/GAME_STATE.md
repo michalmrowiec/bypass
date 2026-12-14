@@ -210,9 +210,9 @@ Każda matryca z uploadem gra jeden payload, najwyższy pasujący z listy. Pozio
   - haki: start matrycy, wybór pola, upload targetu, komplet targetów, Disconnect, koniec matrycy;
   - warunki: kod, długość ruchu, liczba uploadów, puste sloty bufora, „co n-ty raz”, wartość licznika;
   - akcje: +5 data, +0,1 boost; „double the next block”;
-  - liczniki: `count` (na matrycę), sejf (na pokój), +0,05 boost albo +2 data za punkt podłączonego licznika;
+  - liczniki R1, R2… (numery zawsze bez luk): `add … to this counter` (dodaje przy każdym uruchomieniu, od 0 w każdej matrycy), sejf (na pokój), +0,05 boost albo +2 data za punkt podłączonego licznika;
   - zasada „matrix won't end: keep picking”: po komplecie gra się dalej, do pełnego bufora, braku ruchu albo Disconnect (dla daemonów to zwykły koniec, nie Disconnect).
-- Pod hakiem „when you pick a cell” najpierw musi stać warunek. Każdy efekt odpala się najwyżej 5 razy na matrycę.
+- Pod hakiem „when you pick a cell” najpierw musi stać warunek. Każdy efekt odpala się najwyżej 5 razy na matrycę; liczniki i sejfy bez limitu.
 - Kolejność zdarzeń po wyborze: pole → upload (raz na target) → komplet → koniec. „When a matrix ends” działa tuż przed wynikiem, więc podgląd wyniku już go liczy.
 - Rewind nie cofa tego, co service już zrobił.
 - Rachunek ma wiersz `service`, konsola linie `svc›`.

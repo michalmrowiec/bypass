@@ -5,7 +5,7 @@ export type Ev = 'start' | 'pick' | 'upload' | 'all' | 'dc' | 'end';
 export type Cat = 'hook' | 'cond' | 'act' | 'mod' | 'rule' | 'reg';
 export type BlockType = 'on_start' | 'on_pick' | 'on_up' | 'on_all' | 'on_dc' | 'on_end' | 'if_code' | 'if_len' | 'if_up' | 'if_empty' | 'every' | 'if_reg'
   | 'data' | 'boost' | 'amp' | 'goon' | 'add' | 'move' | 'use' | 'usedata';
-// n: a counter's number (R1, R2…), kept while it stands on the canvas.
+// n: a counter's number (R1, R2…).
 export interface Block { id: string; t: BlockType; p: Record<string, string>; n?: number }
 export interface Stack { id: string; x: number; y: number; b: Block[] }
 export interface Service { stacks: Stack[]; links: [from: string, to: string][] } // a wire runs from a counter to the block that reads it
@@ -16,7 +16,9 @@ export interface Kept { vals: Record<string, number>; every: Record<string, numb
 // One matrix: counters, firings per block, what it earned, whether it stays open, and the console lines.
 export interface SvcState extends Kept { fired: Record<string, number>; data: number; boost: number; open: boolean; lines: { text: string; dim?: boolean }[] }
 
-const SERVER_POINTS = 50, LIMIT = 5; // a full server's CPU in block points; firings of one effect per matrix
+const SERVER_POINTS = 50; // a full server's CPU in block points
+// Firings of one effect per matrix. Counters always add, so a counter never lags behind the picks it counts.
+export const limitOf = (t: BlockType) => (BLOCKS[t].once ? 1 : BLOCKS[t].write ? Infinity : 5);
 export type Opt = { k: string; o: string[] | 'codes' }; // a choice inside the block; 'codes': the company's codes
 export interface BlockDef {
   c: Cat; cost: number; parts: (string | Opt)[]; help: string;
@@ -25,7 +27,7 @@ export interface BlockDef {
   read?: true; write?: 'matrix' | 'room'; // an input for a wire; a counter, with its lifetime
   say: (p: Record<string, string>, m: number, src: string, me: string) => string; // src, me: the wired and the own counter's name
 }
-const LEN = ['1 cell (next to the last)', '2 cells', '3+ cells'], UP = ['at most 1 target', '2+ targets', 'no target'];
+const LEN = ['1 cell (next to the last)', '2 cells', '3+ cells'], UP = ['0 or 1 targets', '2+ targets', 'no target'];
 const round = (x: number) => +x.toFixed(2);
 
 export const BLOCKS: Record<BlockType, BlockDef> = {
@@ -46,11 +48,11 @@ export const BLOCKS: Record<BlockType, BlockDef> = {
   data: { c: 'act', cost: 4, uniq: true, dbl: true, parts: ['+5 data'], say: (_p, m) => '+' + 5 * m + ' data', help: 'Adds 5 data to this matrix, before boosts and multipliers.' },
   boost: { c: 'act', cost: 5, uniq: true, dbl: true, parts: ['+0.1 boost'], say: (_p, m) => '+' + round(0.1 * m) + ' boost', help: 'Adds 0.1 to the boost of this matrix.' },
 
-  amp: { c: 'mod', cost: 5, uniq: true, parts: ['double the next block'], say: () => '', help: 'The next block under it gives twice as much: +5 data becomes +10, “count 1” becomes “count 2”. Works on data, boost and counter blocks.' },
+  amp: { c: 'mod', cost: 5, uniq: true, parts: ['double the next block'], say: () => '', help: 'The next block under it gives twice as much: +5 data becomes +10, “add 1” becomes “add 2”. Works on data, boost and counter blocks.' },
 
   goon: { c: 'rule', cost: 8, uniq: true, once: true, needs: 'all', parts: ["matrix won't end: keep picking"], say: () => 'the matrix does not end, keep picking until the buffer is full or press Disconnect', help: 'Use under “when every target is in”. The matrix stays open, so you can fill the buffer and stop with Disconnect whenever you like.' },
 
-  add: { c: 'reg', cost: 2, dbl: true, write: 'matrix', parts: ['count', { k: 'v', o: ['1', 'empty slots', 'uploaded targets', 'move length'] }, 'this matrix'], say: (p, m, _s, me) => me + ' counts ' + p.v + (m > 1 ? ' (×' + m + ')' : '') + ' (this matrix)', help: 'A counter: it adds to itself each time it runs and starts from 0 in every matrix. To keep points longer, move them into a safe with “take”. Wire its right port to the blocks that should read it.' },
+  add: { c: 'reg', cost: 2, dbl: true, write: 'matrix', parts: ['add', { k: 'v', o: ['1', 'empty slots', 'uploaded targets', 'move length'] }, 'to this counter'], say: (p, m, _s, me) => me + ' += ' + (p.v === '1' ? m : (m > 1 ? m + ' × ' : '') + p.v) + ' (from 0 in every matrix)', help: 'A counter: it adds to itself each time it runs and starts from 0 in every matrix. To keep points longer, move them into a safe with “take”. Wire its right port to the blocks that should read it.' },
   move: { c: 'reg', cost: 3, read: true, write: 'room', parts: ['take all from the wired counter into a safe'], say: (_p, _m, src, me) => 'safe ' + me + ' takes everything from ' + src + ' (kept for the room)', help: 'Empties the wired counter and keeps its points until the room ends. Nothing is copied, so chains cannot multiply points.' },
   use: { c: 'reg', cost: 4, dbl: true, read: true, parts: ['+0.05 boost per point in the wired counter'], say: (_p, m, src) => '+' + round(0.05 * m) + ' boost for each point in ' + src, help: 'Wire a counter into the left port. A counter at 6 gives +0.3 boost.' },
   usedata: { c: 'reg', cost: 3, dbl: true, read: true, parts: ['+2 data per point in the wired counter'], say: (_p, m, src) => '+' + 2 * m + ' data for each point in ' + src, help: 'Wire a counter into the left port. A counter at 6 gives +12 data.' },
@@ -73,10 +75,9 @@ export const sourceOf = (s: Service, id: string): Block | undefined => {
   return l && blocksOf(s).find((b) => b.id === l[0]);
 };
 export const regName = (b?: Block) => (b ? 'R' + b.n : '(no wire)');
-// Gives new counters the lowest free number; a removed counter frees its own.
+// Numbers the counters R1, R2… with no gaps: the old ones keep their order, new ones come last.
 export function numberCounters(s: Service): Service {
-  const ws = blocksOf(s).filter((b) => BLOCKS[b.t].write), taken = new Set(ws.map((b) => b.n));
-  for (const b of ws) if (!b.n) { let n = 1; while (taken.has(n)) n++; b.n = n; taken.add(n); }
+  blocksOf(s).filter((b) => BLOCKS[b.t].write).sort((a, b) => (a.n ?? 99) - (b.n ?? 99)).forEach((b, i) => { b.n = i + 1; });
   return s;
 }
 const runOrder = (s: Service) => [...s.stacks].sort((a, b) => a.y - b.y || a.x - b.x);
@@ -197,7 +198,7 @@ export function fire(s: Service, st: SvcState, ev: Ev, x: SvcCtx, cap: number): 
       const d = BLOCKS[b.t], src = d.read && sourceOf(s, b.id);
       if (d.c === 'mod') { m = 2; continue; }
       if (d.c === 'cond') { if (holds(b, x, st, src)) continue; break; }
-      const n = st.fired[b.id] ?? 0, max = d.once ? 1 : LIMIT;
+      const n = st.fired[b.id] ?? 0, max = limitOf(b.t);
       if (n < max) {
         const text = run(b, m, x, st, src);
         if (text) { said.push(text); st.fired[b.id] = n + 1; }
