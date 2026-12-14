@@ -470,6 +470,7 @@ export interface MatrixCtx {
   par?: number; // length of the planted route (Surgical bonus)
   ports?: Puzzle['ports']; // port board pairs, for move lengths
   mask?: Puzzle['mask']; // board shape, for its corners
+  grid?: string[][]; // for the ICE ## cells, which Solder counts as picked
   stay?: number[]; // port picks that did not jump
   trap?: Cell; // Honeypot cell
   cash?: Cell[]; // Exploit cells, +$1 each when picked
@@ -499,6 +500,8 @@ interface Facts {
   loop: boolean; // the last pick shares a row or column with the first
   travelled: number; // cells crossed by all moves
   keys: string[]; // 'r,c' of each pick
+  joints: number; // pairs of touching picked cells
+  packed: number; // picked cells with 3+ picked neighbours
 }
 
 type Cell = [number, number];
@@ -515,6 +518,21 @@ export const isCorner = (p: Cell | undefined, n: number, mask?: string[]) => {
   const e = p && edgesOf(p, n, mask);
   return !!e && e.side && e.end;
 };
+// Solder: two cells side by side, at least one of them picked and the other picked or ICE ##. Port matrices do not touch each other.
+export function touches(a: Cell, b: Cell, { path, n, grid, mask }: Pick<MatrixCtx, 'path' | 'n' | 'grid' | 'mask'>): boolean {
+  if (Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) !== 1 || Math.floor(a[1] / n) !== Math.floor(b[1] / n)) return false;
+  const on = ([r, c]: Cell) => path.some((p) => p[0] === r && p[1] === c);
+  const ice = ([r, c]: Cell) => grid?.[r]?.[c] === BLOCK && mask?.[r]?.[c] !== '#';
+  return on(a) ? on(b) || ice(b) : on(b) && ice(a);
+}
+export const isPacked = (p: Cell, b: Parameters<typeof touches>[2]) =>
+  ([[-1, 0], [1, 0], [0, -1], [0, 1]] as Cell[]).filter(([y, x]) => touches(p, [p[0] + y, p[1] + x], b)).length >= 3;
+function packing(b: Parameters<typeof touches>[2]) {
+  const cells = b.path.filter((p, i) => b.path.findIndex((q) => q[0] === p[0] && q[1] === p[1]) === i);
+  const joints = new Set(cells.flatMap(([r, c]) => ([[r - 1, c], [r + 1, c], [r, c - 1], [r, c + 1]] as Cell[])
+    .filter((q) => touches([r, c], q, b)).map((q) => [r + ',' + c, q.join()].sort().join('|'))));
+  return { joints: joints.size, packed: cells.filter((p) => isPacked(p, b)).length };
+}
 // Picks alternate row/column, so consecutive cells share a lane; the move length is the distance along it.
 const moveLen = (a: Cell, b: Cell) => (a[0] === b[0] ? Math.abs(a[1] - b[1]) : Math.abs(a[0] - b[0]));
 // From one end of a lane to the other, on the board's real shape.
@@ -544,7 +562,7 @@ const windowOf = (buf: string[], t: string[]) => {
   return t.map((_, j) => i + j);
 };
 
-function facts({ buf, path, targets, l, n, jumps, ports, stay, mask }: MatrixCtx): Facts {
+function facts({ buf, path, targets, l, n, jumps, ports, stay, mask, grid }: MatrixCtx): Facts {
   const done = targets.filter((t) => contains(buf, t));
   const lanes = laneMoves(path, jumps, ports, stay), moves = lanes.map(([a, b]) => moveLen(a, b));
   const keys = path.map((p) => p[0] + ',' + p[1]);
@@ -562,6 +580,7 @@ function facts({ buf, path, targets, l, n, jumps, ports, stay, mask }: MatrixCtx
     loop: path.length > 1 && (path[0][0] === path[path.length - 1][0] || path[0][1] === path[path.length - 1][1]),
     travelled: moves.reduce((a, d) => a + d, 0),
     keys,
+    ...packing({ path, n, grid, mask }),
   };
 }
 
@@ -593,6 +612,7 @@ interface Daemon {
 export const CRON_DATA = 8, ROTATE_DATA = 5;
 export const LONGJUMP_DATA = 15, SPRAY_DATA = 25;
 export const PAINT_DATA = 7, PAINT_KEEP = 0.2;
+export const SOLDER_DATA = 4, DEFRAG_BOOST = 0.4, ZEROFILL_MULT = 0.3;
 
 export const DAEMONS = {
   chain: { name: 'Chain', family: 'Splicer', rarity: 'rare', text: '+0.5 boost per buffer slot shared by 2 uploaded targets',
@@ -652,6 +672,13 @@ export const DAEMONS = {
     score: (f) => (f.loop ? { mult: 2 } : null) },
   odometer: { name: 'Odometer', family: 'Runner', rarity: 'legendary', text: '×0.05 per cell of distance between your picks (each move\'s length adds up)',
     score: (f) => (f.travelled ? { mult: Math.round((1 + 0.05 * f.travelled) * 100) / 100 } : null) },
+  // Clearing one corner of the board instead of running across it.
+  solder: { name: 'Solder', family: 'Runner', text: '+' + SOLDER_DATA + ' data per pair of picked cells side by side; an ICE ## cell counts as picked',
+    score: (f) => (f.joints ? { flat: SOLDER_DATA * f.joints } : null) },
+  defrag: { name: 'Defrag', family: 'Runner', rarity: 'rare', text: '+' + DEFRAG_BOOST + ' boost per picked cell with 3+ picked neighbours (no diagonals); an ICE ## cell counts as picked',
+    score: (f) => (f.packed ? { boost: Math.round(DEFRAG_BOOST * f.packed * 10) / 10 } : null) },
+  zerofill: { name: 'Zero-fill', family: 'Runner', rarity: 'legendary', text: '×(1 + ' + ZEROFILL_MULT + ' per cell), counting picked cells with 3+ picked neighbours, when every target is uploaded; an ICE ## cell counts as picked',
+    score: (f) => (f.all && f.packed ? { mult: Math.round((1 + ZEROFILL_MULT * f.packed) * 10) / 10 } : null) },
   sandbag: { name: 'Sandbag', family: 'Ghost', rarity: 'rare', scope: 'room',
     text: '+1.5 boost for the rest of the room per matrix you Disconnect with at most 1 target uploaded',
     score: (_f, s) => (s.stacks.sandbag ? { boost: 1.5 * s.stacks.sandbag } : null),
@@ -687,6 +714,7 @@ export const DAEMONS = {
 // Polyglot: distinct non-Root families among the installed daemons.
 const otherFamilies = (s: RunState): number => new Set(s.daemons.map((id: string) => (DAEMONS as Record<string, Daemon>)[id].family).filter((f: Family) => f !== 'Root')).size;
 export type DaemonId = keyof typeof DAEMONS;
+export const PACKERS: DaemonId[] = ['solder', 'defrag', 'zerofill'];
 export const rarityOf = (id: DaemonId): Rarity => (DAEMONS[id] as Daemon).rarity ?? 'common';
 export const streakOf = (id: DaemonId) => (DAEMONS[id] as Daemon).streak;
 // How long a daemon's effect lasts: one matrix, or a stack kept for the whole run.
@@ -1033,7 +1061,7 @@ export function offerPacks(s: RunState): DaemonPack[] {
   for (let n = 0; n < 2 && fams.length; n++) {
     let pick: Family[] = FAMILIES;
     const size = r() < PACK_MEGA ? PACK_SIZE + 1 : PACK_SIZE;
-    for (let tries = 0; tries < 8; tries++) { // a full pack with a different look from the first one; a mix is the fallback
+    for (let tries = 0; tries < 40; tries++) { // a full pack with a different look from the first one; a mix is the fallback
       const x = r(), kind: PackKind = x < PACK_KIND.mix ? 'mix' : x < PACK_KIND.mix + PACK_KIND.duo && fams.length > 1 ? 'duo' : 'one';
       const sub = shuffled([...fams], r).slice(0, kind === 'duo' ? 2 : 1), p = kind === 'mix' ? FAMILIES : FAMILIES.filter((f) => sub.includes(f));
       if (avail(p) >= size && !out.some((o) => o.fams.join() === p.join())) { pick = p; break; }
@@ -1055,7 +1083,7 @@ export interface Preview { id?: DaemonId; name: string; now?: string; add: strin
 
 // What the owned path daemons would make of picking `cell` next. Shown for the cell under the cursor only,
 // so the player still plans the route. jumps: path indices reached off the lane, which are no moves.
-export function movePreview(path: Cell[], cell: Cell, n: number, daemons: DaemonId[], jumps: number[] = [], ports?: Puzzle['ports'], stay: number[] = [], mask?: string[]): Preview[] {
+export function movePreview(path: Cell[], cell: Cell, n: number, daemons: DaemonId[], jumps: number[] = [], ports?: Puzzle['ports'], stay: number[] = [], mask?: string[], grid?: string[][]): Preview[] {
   const out: Preview[] = [];
   const from = (c: Cell, i: number) => (!stay.includes(i) && partner({ ports }, ...c)) || c;
   const prev = path[path.length - 1], before = path[path.length - 2];
@@ -1069,6 +1097,13 @@ export function movePreview(path: Cell[], cell: Cell, n: number, daemons: Daemon
   }
   if (before && daemons.includes('zigzag') && moveLen(from(prev, path.length - 1), cell) > moveLen(from(before, path.length - 2), prev)) {
     out.push({ id: 'zigzag', name: 'zigzag', now: num(0.5 * moves.filter((d, i) => i > 0 && d > moves[i - 1]).length), add: '+0.5 boost', kind: 'boost' });
+  }
+  if (daemons.some((id) => PACKERS.includes(id))) {
+    const a = packing({ path, n, grid, mask }), b = packing({ path: [...path, cell], n, grid, mask }), j = b.joints - a.joints, k = b.packed - a.packed;
+    const tenth = (x: number) => Math.round(x * 10) / 10;
+    if (j && daemons.includes('solder')) out.push({ id: 'solder', name: 'solder', now: num(SOLDER_DATA * a.joints), add: '+' + SOLDER_DATA * j, kind: 'data' });
+    if (k && daemons.includes('defrag')) out.push({ id: 'defrag', name: 'defrag', now: num(tenth(DEFRAG_BOOST * a.packed)), add: '+' + tenth(DEFRAG_BOOST * k) + ' boost', kind: 'boost' });
+    if (k && daemons.includes('zerofill')) out.push({ id: 'zerofill', name: 'zero-fill', add: '×' + tenth(1 + ZEROFILL_MULT * b.packed), kind: 'boost', note: 'with every target uploaded' });
   }
   return out;
 }

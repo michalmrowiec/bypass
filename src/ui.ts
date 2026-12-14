@@ -260,7 +260,7 @@ const rowName = (r: number) => (S.mode === 'run' && COMPANIES[R.company].rowLabe
 const colName = (c: number) => (S.mode === 'run' && COMPANIES[R.company].colLabel?.(c)) || '+' + c;
 
 let beltSeen = 0;
-const TAG = { get node() { return "<i class='ntag'>+" + nodeData(R.items) + DI + '</i>'; }, trap: "<i class='ntag ttag'>×.5</i>", rep: "<i class='ntag rtag'>×2</i>", cash: "<i class='ntag ctag'>+$1</i>" };
+const TAG = { jr: "<i class='jt jr'></i>", jd: "<i class='jt jd'></i>", pk: "<i class='pk'></i>", get node() { return "<i class='ntag'>+" + nodeData(R.items) + DI + '</i>'; }, trap: "<i class='ntag ttag'>×.5</i>", rep: "<i class='ntag rtag'>×2</i>", cash: "<i class='ntag ctag'>+$1</i>" };
 
 // Installed daemons per family (lowercase), most first.
 const famCounts = (ids: DaemonId[]): [string, number][] => {
@@ -394,7 +394,13 @@ function render() {
   // Terminal under the matrix: the run's event log, newest last.
   const term = $('term');
   term.hidden = S.mode !== 'run';
-  if (!term.hidden) term.innerHTML = (R.events ?? []).slice(-5).map(termLine).join('');
+  const at = term.hidden ? undefined : R.seed + ':' + (R.events?.length ?? 0);
+  // Redrawn only for a new line, so a scrolled-back terminal stays put until something happens.
+  if (at && term.dataset.at !== at) {
+    term.dataset.at = at;
+    term.innerHTML = (R.events ?? []).slice(-200).map(termLine).join('');
+    term.scrollTop = term.scrollHeight;
+  }
   pb.setAttribute('aria-pressed', String(planning));
   const buf = $('buffer');
   buf.innerHTML = '';
@@ -537,7 +543,7 @@ function render() {
 }
 
 const runCtx = (): MatrixCtx =>
-  ({ buf: S.run.buffer, path: S.run.path, targets: S.puzzle.targets, l: S.puzzle.l, n: S.puzzle.grid.length, ports: S.puzzle.ports, mask: S.puzzle.mask, stay: M.stay, worth: M.worth, nodes: M.nodes, cash: M.cash, trap: M.trap, jumps: M.jumps,
+  ({ buf: S.run.buffer, path: S.run.path, targets: S.puzzle.targets, l: S.puzzle.l, n: S.puzzle.grid.length, ports: S.puzzle.ports, mask: S.puzzle.mask, grid: S.puzzle.grid, stay: M.stay, worth: M.worth, nodes: M.nodes, cash: M.cash, trap: M.trap, jumps: M.jumps,
     par: S.puzzle.path?.length, tools: M.tools, bounty: M.bounty, charge: M.charge, live: !S.over });
 
 // Data shows the live total with the current matrix's score; once the matrix is over it is banked in R.data.
@@ -604,6 +610,12 @@ const ICONS: Record<DaemonId, string> = {
   circuit: "<path d='M6 6h12v12H9'/><circle class='f' cx='6' cy='6' r='1.4'/><path d='M11 16l-2 2 2 2'/>",
   // Dial with a needle and distance ticks.
   odometer: "<path d='M4 16a8 8 0 1 1 16 0M12 16l4-5M6.5 10.5l1 1M12 8v1.5M17.5 10.5l-1 1'/>",
+  // Two pads and the blob of solder between them.
+  solder: "<rect x='3' y='8' width='6' height='8'/><rect x='15' y='8' width='6' height='8'/><path class='f' d='M9 9.5c2 1.2 4 1.2 6 0v5c-2-1.2-4-1.2-6 0z'/>",
+  // Disk blocks packed together, one still apart.
+  defrag: "<rect class='f' x='4' y='9' width='5' height='5'/><rect class='f' x='10' y='9' width='5' height='5'/><rect class='f' x='4' y='15' width='5' height='5'/><rect class='f' x='10' y='15' width='5' height='5'/><rect x='16' y='3' width='5' height='5'/><path d='M15.5 8.5L13 7'/>",
+  // A drive platter written over with zeros.
+  zerofill: "<circle cx='12' cy='12' r='9'/><ellipse cx='12' cy='12' rx='3' ry='4.5'/><path d='M10 15l4-6'/>",
   sandbag: "<path d='M6 20h12l-2-12H8zM9 8c0-2 1.5-3 3-3s3 1 3 3'/><path d='M8 14h8'/>",
   allin: "<circle cx='12' cy='12' r='8.5'/><circle cx='12' cy='12' r='3.5'/><path d='M12 3.5v3M12 17.5v3M3.5 12h3M17.5 12h3'/>",
   overtime: "<circle cx='12' cy='13' r='7.5'/><path d='M12 9v4l2.5 2M9 3h6M18.5 6.5l1.5-1.5'/>",
@@ -2023,7 +2035,7 @@ function applyCross() {
   const peek: (Preview | string)[] = !cursor || S.mode !== 'run' || !legal(cursor[0], cursor[1]) ? []
     : armed === 'wild' ? ['place ** here'] : armed === 'jump' ? ['bridge jump']
     : armed === 'loop' ? ['loopback: ' + S.puzzle.grid[cursor[0]][cursor[1]] + ' again']
-    : [...movePreview(S.run.path, cursor, S.puzzle.grid.length, R.daemons, M.jumps, S.puzzle.ports, M.stay, S.puzzle.mask),
+    : [...movePreview(S.run.path, cursor, S.puzzle.grid.length, R.daemons, M.jumps, S.puzzle.ports, M.stay, S.puzzle.mask, S.puzzle.grid),
       ...(cellView(B(), cursor[0], cursor[1]).tags.includes('node') ? [{ name: 'data node', add: '+' + nodeData(R.items), kind: 'data' as const }] : []),
       ...(R.daemons.includes('rotate') && !S.run.path.length
         ? [{ id: 'rotate' as const, name: 'rotate', now: rot ? String(ROTATE_DATA * rot) : undefined, kind: 'data' as const,

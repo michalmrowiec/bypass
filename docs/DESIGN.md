@@ -117,6 +117,13 @@ Nowy efekt na matrycy dostaje **nowy, wolny kolor** albo wyraźny tag.
 - **Cannibal** (rare): przejmuje na stałe część wartości sprzedanego albo wymienionego daemona;
 - tajne payloady (np. twin, mono, palindrome): układy normalnie nieosiągalne, dostępne tylko przez itemy i daemony.
 
+**Tryb Rootkit** (zaprojektowany 2026-12-14, następny duży krok):
+- osobny tryb runu obok zwykłego (Contract), otwarty po zhakowaniu 5 firm na wejściu #1;
+- w racku stoi **Server blade**, a na nim *service*: program „gdy X, to Y” składany z bloczków (haki, warunki, akcje, liczniki łączone kablem), ograniczony przez CPU serwera;
+- podział ról: daemony liczą wynik, itemy zmieniają matrycę, service reaguje na zdarzenia i potrafi podmienić zasadę (np. „Disconnect won't end: undo 2 picks”);
+- „when a matrix ends” działa tuż przed wynikiem i łapie każde zakończenie; nieużyta podmiana Disconnecta trzyma ślepy zaułek otwarty od 1 wgranego targetu, jak Rewind;
+- efekty bloczków tylko dodają możliwości, żeby gwarancja rozwiązywalności została.
+
 ### Nowe pomysły (audyt 2026-12-13, propozycje bez decyzji gracza)
 Liczby są na oko, do sima.
 
@@ -160,6 +167,8 @@ Liczby są na oko, do sima.
 ## 6. Odrzucone
 - **Daemony tworzące Dual cells albo porty** (robocze nazwy Fork i Tunnel, 2026-11-19; dzisiejszy Fork z Botnetu to inny daemon): mechaniki plansz są cechą pokoi. **Phantom**: dublował Overflow.
 - **Case files** (wejście z celem bonusowym w każdym pokoju): za mocne.
+- **Rootkit** (2026-12-14): service w zwykłych runach, wolny graf bez stosów, wpisywanie własnych liczb, sumowanie double, globalny alias kodu, kopiowanie liczników (tylko przenoszenie), liczniki na cały run.
+- **Jeden daemon „czyszczenia” z rosnącą wartością** (3 / 10 / 25 data): jeden krótki target i blok dawałyby tyle co komplet; zamiast niego trio Solder, Defrag, Zero-fill.
 - **Ukryta skłonność oferty do posiadanych rodzin** (2026-11-24): synergie często idą między rodzinami.
 - **Podpowiedzi po bezczynności** i item z prognozą wyniku (2026-11-11).
 - **Wgrywanie niepełnych targetów** (2026-11-26): za dużo ryzyk, odłożone.

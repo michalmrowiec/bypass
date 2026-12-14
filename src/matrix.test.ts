@@ -315,3 +315,13 @@ describe('tool readiness', () => {
     expect(loopReady(b)).toBe(true);
   });
 });
+
+describe('Solder joints', () => {
+  it('marks touching picks and packed cells only with a Solder family daemon', () => {
+    const route: [number, number][] = [[0, 0], [1, 0], [1, 1], [0, 1]];
+    const view = (daemons: Ctx['daemons']) => { const b = board({ daemons }); route.forEach(([r, c]) => at(b, r, c)); b.puzzle.grid[0][2] = BLOCK; return (r: number, c: number) => cellView(b, r, c); };
+    const on = view(['solder']), off = view(['crawler']);
+    expect([on(0, 0).tags, on(0, 1).tags, on(1, 0).tags, on(1, 1).tags]).toEqual([['jr', 'jd'], ['jr', 'jd', 'pk'], ['jr'], []]);
+    expect(off(0, 0).tags).toEqual([]);
+  });
+});

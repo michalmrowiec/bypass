@@ -241,6 +241,25 @@ describe('daemons', () => {
     expect(movePreview([[0, 0], [7, 0]], [7, 3], 8, ['longjump'], [], undefined, [], mask).map((p) => p.now)).toEqual(['15']);
   });
 
+  it('Solder, Defrag and Zero-fill pay for cells picked side by side', () => {
+    const fired = (c: Partial<typeof ctx> & { grid?: string[][]; mask?: string[] }, ...d: DaemonId[]) => scoreMatrix({ ...ctx, ...c }, run(...d)).fired;
+    const square: [number, number][] = [[0, 0], [1, 0], [1, 1], [0, 1]], block: [number, number][] = [...square, [0, 2], [1, 2]];
+    expect(fired({ path: ctx.path }, 'solder', 'defrag')).toEqual([]); // long moves touch nothing
+    expect(fired({ path: square }, 'solder', 'defrag')).toEqual([['solder', { flat: 16 }]]);
+    expect(fired({ path: block }, 'solder', 'defrag')).toEqual([['solder', { flat: 28 }], ['defrag', { boost: 0.8 }]]);
+    expect(fired({ path: [...square, [0, 0]] }, 'solder')).toEqual([['solder', { flat: 16 }]]); // a Loopback pick is the same cell
+    // ICE ## counts as picked, a cell the board's shape lacks does not.
+    const grid = [['A', 'B', '##'], ['C', 'D', '##']];
+    expect(fired({ path: square, grid }, 'solder', 'defrag')).toEqual([['solder', { flat: 24 }], ['defrag', { boost: 0.8 }]]);
+    expect(fired({ path: square, grid, mask: ['..#', '..#'] }, 'solder', 'defrag')).toEqual([['solder', { flat: 16 }]]);
+    expect(fired({ path: [[0, 4], [0, 5]] }, 'solder')).toEqual([]); // two port matrices, n 5
+    // Zero-fill needs every target.
+    expect(fired({ path: block, targets: tgt.slice(0, 2) }, 'zerofill')).toEqual([['zerofill', { mult: 1.6 }]]);
+    expect(fired({ path: block }, 'zerofill')).toEqual([]);
+    expect(movePreview(block.slice(0, 5), [1, 2], 5, ['solder', 'defrag', 'zerofill']).map((p) => [p.id, p.now, p.add])).toEqual(
+      [['solder', '20', '+8'], ['defrag', '0.4', '+0.4 boost'], ['zerofill', undefined, '×1.6']]);
+  });
+
   it('a swapped out daemon takes its stack and paint with it', () => {
     const s = { ...run('heartbeat', 'painter'), credits: 99, stacks: { heartbeat: 5, uptime: 2 }, paint: { '0,0': 14 }, paintFaded: ['0,0'] };
     expect(swapDaemon(s, 'heartbeat', 'cache') && swapDaemon(s, 'painter', 'chain')).toBe(true);

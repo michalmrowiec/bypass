@@ -208,7 +208,7 @@ h1{font-weight:700;font-size:28px;line-height:1;margin:0;color:var(--mint);lette
 #logBtn{right:112px}
 /* Run event log: a scrolling terminal, newest line at the bottom. */
 /* Terminal under the matrix: the last few log lines, newest with a cursor */
-.term{margin-top:10px;padding:6px 8px;border:1px solid var(--line);background:rgba(0,0,0,.25);font:11px/1.5 var(--mono);color:var(--muted);min-height:calc(5 * 1.5em + 12px);overflow:hidden}
+.term{margin-top:10px;padding:6px 8px;border:1px solid var(--line);background:rgba(0,0,0,.25);font:11px/1.5 var(--mono);color:var(--muted);height:calc(5 * 1.5em + 14px);overflow:hidden auto}
 .term div{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .term div:last-child{color:var(--ink)}
 .term div:last-child::after{content:'_';animation:blink 1s steps(1) infinite}
@@ -689,6 +689,11 @@ button.unit{cursor:var(--hit)}
 .cell.circR{box-shadow:inset 0 1px 0 rgba(255,154,61,.45),inset 0 -1px 0 rgba(255,154,61,.45)}
 .cell.circC{box-shadow:inset 1px 0 0 rgba(255,154,61,.45),inset -1px 0 0 rgba(255,154,61,.45)}
 .cell.circR.circC{box-shadow:inset 0 0 0 1px rgba(255,154,61,.45)}
+/* Solder: the joint sits in the gap between two touching picks; a cell with 3+ neighbours is framed. */
+.cell .jt{position:absolute;z-index:1;border-radius:3px;background:rgb(255,154,61);opacity:.8;pointer-events:none}
+.cell .jr{right:-6px;top:calc(50% - 7px);width:5px;height:14px}
+.cell .jd{bottom:-6px;left:calc(50% - 7px);height:5px;width:14px}
+.cell .pk{position:absolute;inset:2px;border:1px solid rgba(255,154,61,.75);border-radius:3px;background:rgba(255,154,61,.12);pointer-events:none}
 .cell.paint{background:color-mix(in srgb,#9dff3d 9%,transparent);box-shadow:inset 0 -2px 0 color-mix(in srgb,#9dff3d 70%,transparent)}
 /* Dual cell: two codes split by a thin grey diagonal; under the mouse the half you would take lights mint, the other dims (.hb = the second one). */
 .cell.dual .dh{position:absolute;font-size:.78em;line-height:1;pointer-events:none;transition:color .06s}

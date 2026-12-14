@@ -3,7 +3,7 @@ import { altOf, burning, contains, halfOf, inLane, isLegal, newRun, partner, pic
 import { canComplete } from './solver';
 import { BLOCK, type Puzzle } from './generator';
 import {
-  beltRow, beltSrc, bountyFor, bountyHere, burnOf, cutMarks, DATA_BY_LEN, dealRunMatrix, edgesOf, globTarget, isCorner, fitPaint, placeCells, plantRepeat, rewardsFor, roomIce, sideDoor, trapCell,
+  beltRow, beltSrc, bountyFor, bountyHere, burnOf, cutMarks, DATA_BY_LEN, dealRunMatrix, edgesOf, globTarget, isCorner, fitPaint, placeCells, plantRepeat, rewardsFor, roomIce, sideDoor, trapCell, touches, isPacked, PACKERS,
   type BountyId, type DaemonId, type IceId, type ItemId, type RewardId, type RunState,
 } from './roguelike';
 
@@ -79,7 +79,7 @@ export function canPick(b: Board, r: number, c: number): boolean {
   }
 }
 
-export interface CellView { code: string; alt?: string; hidden: boolean; cls: string[]; tags: ('node' | 'trap' | 'rep' | 'cash')[]; burnLeft?: number; paint?: number }
+export interface CellView { code: string; alt?: string; hidden: boolean; cls: string[]; tags: ('node' | 'trap' | 'rep' | 'cash' | 'jr' | 'jd' | 'pk')[]; burnLeft?: number; paint?: number }
 
 // What a cell shows; `cls` are the cell's CSS classes, except 'ok' (pickable), which the UI adds.
 export function cellView(b: Board, r: number, c: number): CellView {
@@ -103,6 +103,13 @@ export function cellView(b: Board, r: number, c: number): CellView {
   if (first?.[1] === c) cls.push('circC');
   // Paid once per cell: still struck after Rewind frees it or Loopback re-picks it.
   if (paint && b.run.path.some((p) => same(p, r, c))) cls.push('paid');
+  // Solder, Defrag, Zero-fill: a joint towards the next cell right and below; cells with 3+ neighbours stand out.
+  if (b.ctx.daemons.some((id) => PACKERS.includes(id))) {
+    const ctx = { path: b.run.path, n: grid.length, grid, mask: b.puzzle.mask };
+    if (touches([r, c], [r, c + 1], ctx)) tags.push('jr');
+    if (touches([r, c], [r + 1, c], ctx)) tags.push('jd');
+    if (b.run.path.some((p) => same(p, r, c)) && isPacked([r, c], ctx)) tags.push('pk');
+  }
   // Ping: a solution's first cell, until the first pick.
   if (b.ctx.items.includes('ping') && !b.run.path.length && !b.over && same(path?.[0], r, c)) cls.push('ping');
   if (!b.over && (inLane(b.run, r, c, b.puzzle) || doorEdge(b, r, c))) cls.push('lane');
