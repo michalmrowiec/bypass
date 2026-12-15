@@ -1,20 +1,20 @@
 // Rootkit mode's service: programs built from blocks that run during a matrix. Pure rules, no DOM; the editor is serviceEditor.ts.
 import { WILD } from './game';
 
-export type Ev = 'start' | 'pick' | 'upload' | 'all' | 'dc' | 'end';
+export type Ev = 'start' | 'pick' | 'upload' | 'all' | 'stuck' | 'dc' | 'end';
 export type Cat = 'hook' | 'cond' | 'act' | 'mod' | 'rule' | 'reg';
-export type BlockType = 'on_start' | 'on_pick' | 'on_up' | 'on_all' | 'on_dc' | 'on_end' | 'if_code' | 'if_len' | 'if_up' | 'if_empty' | 'if_last'
-  | 'data' | 'boost' | 'amp' | 'goon' | 'add' | 'move' | 'use' | 'usedata';
+export type BlockType = 'on_start' | 'on_pick' | 'on_up' | 'on_all' | 'on_stuck' | 'on_dc' | 'on_end' | 'if_code' | 'if_len' | 'if_up' | 'if_empty' | 'if_last'
+  | 'data' | 'boost' | 'cash' | 'amp' | 'goon' | 'add' | 'move' | 'use' | 'usedata';
 // n: a counter's number (R1, R2…).
 export interface Block { id: string; t: BlockType; p: Record<string, string>; n?: number }
 export interface Stack { id: string; x: number; y: number; b: Block[] }
 export interface Service { stacks: Stack[]; links: [from: string, to: string][] } // a wire runs from a counter to the block that reads it
 // What an event shows the service: the code just picked, the move's length, empty buffer slots, uploaded targets, the room's last matrix.
 export interface SvcCtx { code?: string; len: number; empty: number; up: number; last?: boolean }
-// What outlives a matrix, until the room ends: the safes.
-export interface Kept { vals: Record<string, number> }
+// What outlives a matrix, until the room ends: the safes, and whether +$1 was paid in this room.
+export interface Kept { vals: Record<string, number>; cashed?: boolean }
 // One matrix: counters, firings per block, what it earned, whether it stays open, and the console lines.
-export interface SvcState extends Kept { fired: Record<string, number>; data: number; boost: number; open: boolean; lines: { text: string; dim?: boolean }[] }
+export interface SvcState extends Kept { fired: Record<string, number>; data: number; boost: number; cash: number; open: boolean; lines: { text: string; dim?: boolean }[] }
 
 const SERVER_POINTS = 50; // a full server's CPU in block points
 // Firings of one effect per matrix. Counters always add, so a counter never lags behind the picks it counts.
@@ -23,7 +23,7 @@ export type Opt = { k: string; o: string[] | 'codes' }; // a choice inside the b
 export interface BlockDef {
   v?: 2 | 3; // the Server blade version that unlocks it; none: there from the start
   c: Cat; cost: number; parts: (string | Opt)[]; help: string;
-  ev?: Ev; needs?: Ev; // a hook's event; the only event the block works under
+  ev?: Ev; needs?: Ev[]; // a hook's event; the only events the block works under
   uniq?: true; once?: true; dbl?: true; // one per service; one firing per matrix; "double" works on it
   read?: true; write?: 'matrix' | 'room'; // an input for a wire; a counter, with its lifetime
   say: (p: Record<string, string>, m: number, src: string, me: string) => string; // src, me: the wired and the own counter's name
@@ -36,6 +36,7 @@ export const BLOCKS: Record<BlockType, BlockDef> = {
   on_pick: { c: 'hook', cost: 1, ev: 'pick', parts: ['when you pick a cell'], say: () => 'you pick a cell', help: 'Runs after every pick. Data and boost stop after 5 times, so a condition (which code, how far you moved) lets you choose the moments.' },
   on_up: { c: 'hook', cost: 1, ev: 'upload', parts: ['when a target uploads'], say: () => 'a target uploads', help: 'Runs each time a target is completed in the buffer.' },
   on_all: { c: 'hook', cost: 1, ev: 'all', parts: ['when every target is in'], say: () => 'every target is in', help: 'Runs when the last target of the matrix uploads.' },
+  on_stuck: { c: 'hook', cost: 1, ev: 'stuck', parts: ['when no target is left in reach'], say: () => 'no target is left in reach', help: 'Runs once, when no target you still miss can be uploaded any more. The matrix then ends, unless “keep picking” stands under this hook.' },
   on_dc: { c: 'hook', cost: 1, ev: 'dc', parts: ['when you press Disconnect'], say: () => 'you press Disconnect', help: 'Runs when you press Disconnect, before the matrix ends.' },
   on_end: { c: 'hook', cost: 1, ev: 'end', parts: ['when a matrix ends'], say: () => 'a matrix ends', help: 'Runs once, right before the matrix is scored, however it ended.' },
 
@@ -48,9 +49,11 @@ export const BLOCKS: Record<BlockType, BlockDef> = {
   data: { c: 'act', cost: 4, uniq: true, dbl: true, parts: ['+5 data'], say: (_p, m) => '+' + 5 * m + ' data', help: 'Adds 5 data to this matrix, before boosts and multipliers.' },
   boost: { c: 'act', cost: 5, uniq: true, dbl: true, parts: ['+0.1 boost'], say: (_p, m) => '+' + round(0.1 * m) + ' boost', help: 'Adds 0.1 to the boost of this matrix.' },
 
+  cash: { c: 'act', cost: 8, uniq: true, parts: ['+$1'], say: () => '+$1 (once per room)', help: 'Adds $1 to your credits, once per room: the first time it runs in a room. Pays even without an upload.' },
+
   amp: { c: 'mod', cost: 5, uniq: true, parts: ['double the next block'], say: () => '', help: 'The next block under it gives twice as much: +5 data becomes +10, “add 1” becomes “add 2”. Works on data, boost and counter blocks.' },
 
-  goon: { v: 3, c: 'rule', cost: 8, uniq: true, once: true, needs: 'all', parts: ["matrix won't end: keep picking"], say: () => 'the matrix does not end, keep picking until the buffer is full or press Disconnect', help: 'Use under “when every target is in”. The matrix stays open, so you can fill the buffer and stop with Disconnect whenever you like.' },
+  goon: { v: 3, c: 'rule', cost: 8, uniq: true, once: true, needs: ['all', 'stuck'], parts: ["matrix won't end: keep picking"], say: () => 'the matrix does not end, keep picking until the buffer is full or press Disconnect', help: 'Use under “when every target is in” or “when no target is left in reach”. The matrix stays open, so you can fill the buffer and stop with Disconnect whenever you like.' },
 
   add: { c: 'reg', cost: 2, dbl: true, write: 'matrix', parts: ['add', { k: 'v', o: ['1', 'empty buffer slots', 'uploaded targets', 'move length'] }, 'to this counter'], say: (p, m, _s, me) => me + ' += ' + (p.v === '1' ? m : (m > 1 ? m + ' × ' : '') + p.v) + ' (from 0 in every matrix)', help: 'A counter: it adds to itself each time it runs and starts from 0 in every matrix. To save points for a later matrix, use “keep … for the whole room” (v2). Wire its right port to the blocks that should read it.' },
   move: { v: 2, c: 'reg', cost: 3, read: true, write: 'room', parts: ['keep the wired counter for the whole room'], say: (_p, _m, src, me) => me + ' keeps the points of ' + src + ' for the whole room', help: 'Takes the points out of the wired counter and holds them until the room ends, so a later matrix can pay them out. Points already paid out are gone.' },
@@ -89,13 +92,13 @@ export function cpuOf(s: Service): number {
   return blocksOf(s).reduce((sum, b) => sum + costPct(b.t, (n[b.t] = (n[b.t] ?? 0) + 1) - 1), 0);
 }
 
-const HOOK_OF: Record<Ev, BlockType> = { start: 'on_start', pick: 'on_pick', upload: 'on_up', all: 'on_all', dc: 'on_dc', end: 'on_end' };
+const HOOK_OF: Record<Ev, BlockType> = { start: 'on_start', pick: 'on_pick', upload: 'on_up', all: 'on_all', stuck: 'on_stuck', dc: 'on_dc', end: 'on_end' };
 // Why this stack cannot be built, or null.
 export function why(list: Block[]): string | null {
   const ev = list[0] && BLOCKS[list[0].t].ev;
   for (const [i, b] of list.entries()) {
     const d = BLOCKS[b.t];
-    if (d.needs && ev && d.needs !== ev) return '“' + labelOf(b.t) + '” only works under “' + labelOf(HOOK_OF[d.needs]) + '”.';
+    if (d.needs && ev && !d.needs.includes(ev)) return '“' + labelOf(b.t) + '” only works under ' + d.needs.map((e) => '“' + labelOf(HOOK_OF[e]) + '”').join(' or ') + '.';
     const next = d.c === 'mod' && list.slice(i + 1).find((x) => BLOCKS[x.t].c !== 'cond');
     if (next && !BLOCKS[next.t].dbl) return '“' + labelOf(next.t) + '” cannot be doubled. Only data, boost and counter blocks can.';
   }
@@ -140,8 +143,9 @@ export function compileRules(s: Service): { kind: '' | 'warn' | 'idle'; text: st
   });
 }
 
-export const newSvcState = (k?: Kept): SvcState => ({ vals: { ...k?.vals }, fired: {}, data: 0, boost: 0, open: false, lines: [] });
+export const newSvcState = (k?: Kept): SvcState => ({ vals: { ...k?.vals }, ...(k?.cashed && { cashed: true }), fired: {}, data: 0, boost: 0, cash: 0, open: false, lines: [] });
 export const keptOf = (s: Service, st: SvcState): Kept => ({
+  ...(st.cashed && { cashed: true }),
   vals: Object.fromEntries(blocksOf(s).filter((b) => BLOCKS[b.t].write === 'room' && st.vals[b.id]).map((b) => [b.id, st.vals[b.id]])),
 });
 
@@ -162,6 +166,11 @@ function run(b: Block, m: number, x: SvcCtx, st: SvcState, paid: Record<string, 
   switch (b.t) {
     case 'data': return data(5 * m);
     case 'boost': return boost(0.1 * m);
+    case 'cash':
+      if (st.cashed) return '';
+      st.cash++;
+      st.cashed = true;
+      return '+$1';
     case 'usedata': return data(2 * m * pay());
     case 'use': return boost(0.05 * m * pay());
     case 'goon':

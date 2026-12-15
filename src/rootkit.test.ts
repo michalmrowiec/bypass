@@ -1,7 +1,7 @@
 // Rootkit mode in the run: the service on a real board, its score, the server in the rack.
 import { describe, expect, it } from 'vitest';
 import { applyPick, dealBoard, EMPTY_CTX, emptyItems, endService, isStuck, playStep, svcAtEnd, type Board } from './matrix';
-import { buy, canSell, COMPANIES, finishMatrix, forSale, newRunState, nextSection, nextServer, RACK_MAX, rackFull, scoreMatrix, slotCost, unitsOf, usedSlots, type ItemId, type MatrixCtx, type RunState } from './roguelike';
+import { buy, canSell, COMPANIES, finishMatrix, forSale, newRunState, nextSection, nextServer, quota, RACK_MAX, rackFull, scoreMatrix, slotCost, unitsOf, usedSlots, type ItemId, type MatrixCtx, type RunState } from './roguelike';
 import { newRun } from './game';
 import { EXAMPLES, mkStack, newSvcState, numberCounters, type Service } from './service';
 
@@ -49,6 +49,18 @@ describe('service on the board', () => {
     picks(walled, [0, 0], [1, 0]);
     for (let c = 1; c < 5; c++) walled.run.used.add('1,' + c);
     expect(isStuck(walled, true)).toBe(true);
+  });
+
+  it('a dead end runs its hook once, and keep picking under it holds the matrix open', () => {
+    const tg = [['A', 'F'], ['Y', 'B']];
+    const paid = board(svcOf(mkStack(0, 0, [['on_stuck'], ['data']])), tg, 4);
+    expect([picks(paid, [0, 0], [1, 0]).data, isStuck(paid, true)]).toEqual([5, true]);
+    expect(picks(paid, [1, 3]).data).toBe(5);
+    const held = board(svcOf(mkStack(0, 0, [['on_stuck'], ['goon']])), tg, 4);
+    picks(held, [0, 0], [1, 0]);
+    expect(isStuck(held, true)).toBe(false);
+    const done = board(svcOf(mkStack(0, 0, [['on_stuck'], ['data']])), [['A', 'F']], 4);
+    expect(picks(done, [0, 0], [1, 0]).data).toBe(0); // every target in: no dead end
   });
 
   it('the live score shows the ending without playing it', () => {
@@ -106,6 +118,12 @@ describe('service in the run', () => {
     const s = rootkit({ service: svcOf(mkStack(0, 0, [['on_start'], ['add', { v: 'empty buffer slots' }], ['data']])) });
     expect(dealBoard(5, s).m.svc).toEqual(dealBoard(5, s).m.svc);
     expect(s.svcKept).toBeUndefined();
+  });
+
+  it('asks for more data: ×1.5 from the first room, ×10 per iteration', () => {
+    const s = rootkit(), base = COMPANIES[s.company].sections[2].quota;
+    expect([quota(s, 2), quota({ ...s, loop: 2 }, 2)]).toEqual([Math.round((base * 1.5) / 5) * 5, Math.round((base * 150) / 5) * 5]);
+    expect(quota({ ...newRunState(1, 1), loop: 2 }, 2)).toBe(Math.round((base * 6.25) / 5) * 5);
   });
 
   it('Contract has no service', () => {

@@ -22,6 +22,7 @@
   - Progi ×2,5 na iterację (`QUOTA_GROWTH`; wejścia #2 i #3 mają własny wzrost), zaokrąglone do 5.
   - Od 2. iteracji najdłuższy target ma +1 kod.
   - 3. SOC oznacza firmę zhakowaną i odblokowuje następną.
+  - Po wygranej przycisk **Endless ›**: run leci dalej (iteracja 4, 5…), progi dalej rosną, łatki dalej przychodzą (jak w 3.), koniec przy pierwszym oblanym pokoju („Endless over”). Wygrana już się liczy; rekord to suma danych. Także w Rootkicie.
 - Zapis runu: checkpoint plus log akcji (replay). Jest też eksport i import save'a.
 - Na koniec runu jest podsumowanie (×quota przy każdym pokoju). Rekord to suma danych + czas, widoczny jako „best” na karcie firmy.
 - Wybór firmy: karuzela kart 3D. Następna zablokowana firma jest widoczna w pełni, dalsze jako „???”.
@@ -84,7 +85,7 @@ Wszystkie ICE mogą się sumować. Timeout odrzuciliśmy, bo czas zostaje dla Ho
 |---|---|
 | **Splicer** (nakładanie) | Chain (rare), Compressor, Full stack (legendary), Deflate (legendary), Joker (rare), Saturate ×(1 + 0,2 za slot bufora) (legendary), All-in ×2/×0,5 (rare) |
 | **Ghost** (minimalizm) | Overflow (+0,2 boost za pusty slot), Light footprint ×2 (legendary), Silent (+$2 za Disconnect), Cache (rare, stack; zeruje się przy wgraniu wszystkich targetów), No trace ×(1 + 0,25 za wgrany target), gdy każdy kod bufora jest w którymś z nich (rare), Sandbag (rare, room) |
-| **Runner** (geometria) | Long jump (+15 data za ruch od końca do końca linii; na planszach o innym kształcie liczą się prawdziwe końce linii), Corner ×1,5, Zigzag (rare), Crawler (+5 data za każdą inną komórkę), Painter (rare; +7 data za każde malowanie, bez limitu poziomów i komórek; pominięta komórka raz zostaje z 20%, drugi raz znika), Circuit ×2, gdy ostatni pick leży w wierszu lub kolumnie pierwszego (legendary), Odometer ×0,05 za komórkę drogi między pickami (legendary), Solder (+4 data za parę wybranych pól obok siebie), Defrag (rare; +0,4 boost za pole z 3+ wybranymi sąsiadami), Zero-fill (legendary; ×(1 + 0,3 za takie pole) przy komplecie) |
+| **Runner** (geometria) | Long jump (+15 data za ruch od końca do końca linii; na planszach o innym kształcie liczą się prawdziwe końce linii), Corner ×1,5, Zigzag (rare), Crawler (+5 data za każdą inną komórkę), Painter (rare; +7 data za każde malowanie, bez limitu poziomów i komórek; pominięta komórka raz zostaje z 20%, drugi raz znika), Circuit ×2, gdy ostatni pick leży w wierszu lub kolumnie pierwszego (legendary), Odometer ×0,05 za komórkę drogi między pickami (legendary), Solder (+4 data za parę wybranych pól obok siebie), Defrag (rare; +0,4 boost za pole z 3+ wybranymi sąsiadami), Zero-fill (legendary; ×(1 + 0,2 za takie pole), bez wymogu kompletu) |
 | **Cron** (serie) | Heartbeat (rare), Rotate (+5), Backup (rare), Uptime (+8), Overtime (rare, run: połowa nadwyżki nad próg przechodzi do następnego pokoju), Warm-up (room) |
 | **Botnet** (osobne targety, koral) | Spray (+25 data za każdy wgrany target po pierwszym), Fork (×1,5 przy 2+ wgranych, ale nie wszystkich), Parallel (rare; +0,75 boost za wgrany target bez wspólnego kodu, przy 2+), Sweep (rare; ×2 gdy wszystkie wgrane i żadne nie dzielą kodu), Quorum (legendary; ×(1 + 0,5 za wgrany target), gdy 1+ target zostaje) |
 | **Root** (uniwersalna, biel) | Baseline (+0,4 boost zawsze), Payroll (+$1 przy 2+ wgranych), Patch (+10 data za wgrany target), Polyglot (rare; ×1,3 + 0,3 za każdą inną rodzinę w slotach), Failsafe (rare; ×1,25, a ×1,6 przy komplecie), Superuser (legendary; ×1,7 zawsze) |
@@ -203,15 +204,16 @@ Każda matryca z uploadem gra jeden payload, najwyższy pasujący z listy. Pozio
 - **Testy:** `npm test` (tylko `src/`; symulator z `.notes` trzeba wołać osobno). Przechodzą też przed każdym deployem na GitHub Pages.
 
 ## 12. Tryb Rootkit
-- Te same firmy, pokoje, ICE, daemony i itemy co w Contract, zawsze na wejściu #1. Na czas testów ekran wyboru trybu ma trzeci kafelek „Rootkit · test”, otwarty dla każdego, ze wszystkimi firmami (do usunięcia przed wydaniem). Osobne rekordy (`rootkit/<firma>`); wygrana nie odblokowuje firm ani wejść.
+- Te same firmy, pokoje, ICE, daemony i itemy co w Contract, zawsze na wejściu #1. Na czas testów ekran wyboru trybu ma trzeci kafelek „Rootkit · test”, widoczny tylko póki tryb jest zamknięty (do usunięcia przed wydaniem). Osobne rekordy (`rootkit/<firma>`) i osobne odblokowanie firm (`bypass:breached:rootkit`): na starcie tylko Kestrel, wygrana otwiera następną; wejść nie odblokowuje.
+- Progi wyższe niż w Contract: ×1,5 od 1. iteracji i ×10 na iterację (`ROOTKIT_QUOTA`), bo service mocno podbija wyniki.
 - Run zaczyna się ze **Server blade v1** w racku. Serwera nie da się sprzedać. Ulepszenie to stały przycisk w każdym sklepie (nie trafia na półkę): v1 / v2 / v3 = 40 / 60 / 100% CPU, 2U / 2U / 3U, v2 za $5, v3 za $7. Zajmuje sloty racka, dlatego rack ma na starcie 2 sloty więcej.
 - Na serwerze działa **service**: program „gdy X, to Y” z bloczków. Układa się go przed runem i w każdym sklepie („edit service ›”), w trakcie matrycy można go tylko przeczytać (klik w serwer w racku). Service ponad CPU serwera blokuje „Start the run” i „Continue” w sklepie; z edytora do sklepu można wrócić, np. po ulepszenie serwera.
 - **Bloczki** (`BLOCKS` w `src/service.ts`, 1 punkt = 2% CPU, kolejna kopia tego samego bloczka kosztuje o połowę więcej):
-  - haki: start matrycy, wybór pola, upload targetu, komplet targetów, Disconnect, koniec matrycy;
+  - haki: start matrycy, wybór pola, upload targetu, komplet targetów, `when no target is left in reach` (raz, gdy brakuje targetu i żadnego nie da się już wgrać), Disconnect, koniec matrycy;
   - warunki: kod, długość ruchu, liczba uploadów, puste sloty bufora, `if this is the last matrix of the room` (**v2**);
-  - akcje: +5 data, +0,1 boost; „double the next block”;
+  - akcje: +5 data, +0,1 boost, +$1 (raz na pokój, także bez uploadu); „double the next block”;
   - liczniki R1, R2… (numery zawsze bez luk): `add … to this counter` (dodaje przy każdym uruchomieniu, od 0 w każdej matrycy), +2 data za punkt podłączonego licznika, +0,05 boost za punkt (**v2**), `keep the wired counter for the whole room`, czyli sejf (**v2**);
-  - zasada „matrix won't end: keep picking” (**v3**): po komplecie gra się dalej, do pełnego bufora, braku ruchu albo Disconnect (dla daemonów to zwykły koniec, nie Disconnect).
+  - zasada „matrix won't end: keep picking” (**v3**, pod kompletem albo pod „no target left in reach”): gra się dalej, do pełnego bufora, braku ruchu albo Disconnect (dla daemonów to zwykły koniec, nie Disconnect).
 - Bloczki oznaczone v2 i v3 odblokowuje ta wersja serwera; w palecie widać je od początku, z plakietką jak na itemach. v1 to proste bloczki i podstawowy licznik, v2 pełnia możliwości, v3 smaczki.
 - Każdy efekt odpala się najwyżej 5 razy na matrycę; liczniki i sejfy bez limitu.
 - **Każdy punkt licznika idzie tylko w jedną stronę:** albo zostaje wypłacony, albo przełożony do sejfu. Wszystkie wypłaty pod tym samym zdarzeniem czytają pełny licznik, a potem punkty znikają. Gdy jeden licznik zasila wypłatę i sejf, dostaje je bloczek stojący wyżej. Matryca bez targetu niczego nie wypłaca i nie zużywa.

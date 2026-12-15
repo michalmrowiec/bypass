@@ -81,6 +81,13 @@ describe('service engine', () => {
     expect(play(svc, [['pick'], ['end', { up: 0 }]])).toMatchObject({ data: 0, vals: { [r1]: 2 } });
   });
 
+  it('+$1 pays once per room, even without an upload', () => {
+    const svc = svcOf([st(['on_pick'], ['cash'])]), s = play(svc, [['pick'], ['pick']]);
+    expect([s.cash, s.lines.length]).toEqual([1, 1]);
+    expect(play(svc, [['pick']], 100, newSvcState(keptOf(svc, s))).cash).toBe(0);
+    expect(play(svc, [['pick']]).cash).toBe(1); // a new room starts without the kept state
+  });
+
   it('a counter has no limit', () => {
     const svc = svcOf([st(['on_pick'], ['if_empty'], ['add'])]);
     expect(Object.values(play(svc, Array.from({ length: 8 }, () => ['pick'])).vals)).toEqual([8]);

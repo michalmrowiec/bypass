@@ -13,11 +13,11 @@ import { cleanService, compileRules, cpuOf, blocksOf, regName, BLOCKS } from './
 import { editorHtml, mountEditor } from './serviceEditor';
 import {
   isServer, serverCap, serverVer, nextServer, ROOTKIT_NEEDS, buy, verOf, canExitRoom, exitRoom, exitCredit, EXIT_FULL_CREDIT, coverage, ROTATE_DATA, thumbData, prioId, firstTarget, PRIO_MULT, played, DAEMON_SLOTS, daemonSlots, DAEMONS, SLOTS_PER_CREDIT, IDLE_CAP, DATA_BY_LEN, finishMatrix, forSale, ITEMS, movePreview, newRunState, nextSection,
-  burnOf, COMPANIES, companyOpen, isBoss, LOOPS, PATCH_COVER, PATCH_DOUBLE, overtimeCarry, quota, QUOTA_GROWTH, growthOf, revealed, roomIce, sections, ICE, nodeData, offerPacks, type DaemonPack, rerollCost, swapCost, swapDaemon, scopeOf, streakOf, rarityOf, BOUNTIES, bountySpots, bountyMet, travelledOf, claimReward, BOUNTY_STACKS, REWARDS, rewardText, type BountyId, type RewardId, restartMatrix, RACK_MAX, slotCost, rackFull, unitsOf, usedSlots, sellFor, sellValue, olderVersions, sell, canSell, buySlot, scoreMatrix, sectionMatrix, splitTarget, rotateTarget, canSnapshot, takeSnapshot, nextSeed, canSplit, SPLIT_MIN, stockShop, lockItem,
+  burnOf, COMPANIES, companyOpen, isBoss, LOOPS, PATCH_COVER, PATCH_DOUBLE, overtimeCarry, quota, QUOTA_GROWTH, growthOf, baseQuota, ROOTKIT_QUOTA, revealed, roomIce, sections, ICE, nodeData, offerPacks, type DaemonPack, rerollCost, swapCost, swapDaemon, scopeOf, streakOf, rarityOf, BOUNTIES, bountySpots, bountyMet, travelledOf, claimReward, BOUNTY_STACKS, REWARDS, rewardText, type BountyId, type RewardId, restartMatrix, RACK_MAX, slotCost, rackFull, unitsOf, usedSlots, sellFor, sellValue, olderVersions, sell, canSell, buySlot, scoreMatrix, sectionMatrix, splitTarget, rotateTarget, canSnapshot, takeSnapshot, nextSeed, canSplit, SPLIT_MIN, stockShop, lockItem,
   logEvent, dmnFile, bonusKey, shareSquares, PAYLOADS, payloadFor, payLevel, payEffect, payFile, payBase, COMPILE_EVERY, setHotkey, rechargeUps, UPS_BATTERY, migratePayloads, buyZip, pickZip, zipSold, ZIP_PRICE, entryOf, entriesOpen, entryKey, needsStartChoice, setBossIce, setMiner, minerIdle, canDisconnect, ZIP_PICKS, type PayloadId, type Company, type Entry, type Patch, type Preview, type DaemonId, type Effect, type IceId, type ItemId, type MatrixCtx, type RunState, type Score,
 } from './roguelike';
 import {
-  bestRun, breached, dayNumber, dropRun, exportBackup, firstResult, load, loadRun, parseBackup, recordBest, recordFirst, recordWin, restoreBackup, save, saveRun, setBreached, setWins, utcDate, wins,
+  bestRun, breached, recordBreach, dayNumber, dropRun, exportBackup, firstResult, load, loadRun, parseBackup, recordBest, recordFirst, recordWin, restoreBackup, save, saveRun, setBreached, setWins, utcDate, wins,
 } from './storage';
 import { webglOk, type ZipCard } from './zip3d-api';
 import type { PackHandle } from './pack3d-api';
@@ -1080,7 +1080,7 @@ function showCatalog(back?: (() => void) | null) {
         + (M.rewards.includes(r) ? " aria-pressed='true'" : '') + '>' + REWARDS[r] + '</button>').join('') + '</div>' : '');
   const devBar = !dev ? '' : "<div class='row devbar'><span>dev · click a card to install or remove it; items apply on the next deal; a bonus goes on this matrix</span>"
     + "<button class='btn' id='devCr'>+$10</button><button class='btn' id='devDeal'>Restart room</button>"
-    + (!isBoss(R) || R.loop < LOOPS - 1 ? "<button class='btn' id='devRoom'>" + (isBoss(R) ? 'Next iteration' : 'Next room') + '</button>' : '') + '</div>';
+    + (!isBoss(R) || R.loop < LOOPS - 1 || R.endless ? "<button class='btn' id='devRoom'>" + (isBoss(R) ? 'Next iteration' : 'Next room') + '</button>' : '') + '</div>';
   showResult(true, "<h2>Catalog</h2><div class='tabs'>" + tab('daemons') + tab('items') + tab('payloads') + tab('bonuses') + tab('ice') + '</div>'
     + "<input id='catSearch' class='catsearch' type='search' autocomplete='off' placeholder='search " + catalogTab + "' aria-label='Search " + catalogTab + "'>"
     + "<div class='catbody'>" + devBar + body + "</div><div class='row'><button class='btn' id='closeCatalog'>Close</button></div>");
@@ -1128,14 +1128,17 @@ function matrixSummary(bill: Score, credits: string) {
 function roomSummary(bill: Score, credits: string) {
   const sec = sections(R)[R.section], goal = quota(R);
   const rows = R.scores[R.section].map((d, j) => '<tr><td>matrix ' + (j + 1) + "</td><td><span class='vd'>" + d + '</span></td></tr>').join('');
-  return "<div class='roomsum'><p class='meta'>" + runName() + ' · run ' + (R.loop + 1) + '/' + LOOPS + '</p><h2>' + sec.name + ' breached</h2>' + why()
+  return "<div class='roomsum'><p class='meta'>" + runName() + ' · run ' + loopTag() + '</p><h2>' + sec.name + ' breached</h2>' + why()
     + "<p class='meta'>last matrix</p>" + billHtml(bill) + small()
     + "<table class='calc'>" + rows + "<tr class='sum'><td>room</td><td><b>" + R.data + '</b> / ' + goal + DI + (R.data > goal ? ' <small>+' + (R.data - goal) + ' over</small>' : '')
     + '</td></tr></table>' + (overtimeNote(R.data) && "<p class='tallyline'>" + overtimeNote(R.data) + '</p>') + credits + '</div>';
 }
 
 // End of the run, won or lost: rooms by iteration, totals, the build, and the company record.
+// The iteration as "2/3", or "4 · endless" once a won run goes on.
+const loopTag = () => R.loop + 1 + (R.endless ? ' · endless' : '/' + LOOPS);
 function runSummary(won: boolean, bill: Score, credits: string) {
+  won ||= !!R.endless; // an endless run was won before it ended
   const co = COMPANIES[R.company], total = R.total ?? 0, ms = R.ms ?? 0;
   const key = R.mode ? R.mode + '/' + co.id : entryKey(co, entryOf(R).id), prev = bestRun(key), fresh = recordBest(key, { data: total, ms, won });
   // ×quota per room shows where the run was loose or tight.
@@ -1144,7 +1147,7 @@ function runSummary(won: boolean, bill: Score, credits: string) {
     return '<tr><td>run ' + (loop + 1) + ' · ' + co.sections[room].name + "</td><td><span class='vd'>" + data + '</span> / ' + goal + DI + ' <small>×' + (data / goal).toFixed(2) + '</small></td></tr>';
   }).join('');
   const build = [...R.daemons.map(dmnName), ...R.items.map((id) => "<span class='gname'>" + ITEMS[id].name + (verOf(id) && ' v' + verOf(id)) + '</span>')].join(' · ');
-  return "<div class='roomsum'><p class='meta'>" + runName() + ' · run ' + (R.loop + 1) + '/' + LOOPS + '</p><h2>' + (won ? co.name + ' breached' : 'Run over') + '</h2>' + why()
+  return "<div class='roomsum'><p class='meta'>" + runName() + ' · run ' + loopTag() + '</p><h2>' + (R.endless ? 'Endless over' : won ? co.name + ' breached' : 'Run over') + '</h2>' + why()
     + "<p class='meta'>last matrix</p>" + billHtml(bill) + small()
     + "<table class='calc'>" + rows + "<tr class='sum'><td>total</td><td><b>" + total + '</b>' + DI + ' · ' + fmt(ms) + '</td></tr>'
     + '<tr><td>best matrix</td><td>' + (R.best ?? 0) + '</td></tr></table>'
@@ -1172,7 +1175,7 @@ function renderSteps() {
     const st = j >= R.scores[i].length || !R.bonusHits ? 'off' : R.bonusHits.includes(bonusKey(R.loop, i, j)) ? 'won' : 'off lost';
     return " <span class='bnt " + st + "'>bonus</span>";
   }).join('');
-  $('stepList').innerHTML = "<div class='coTag'>" + logo(co.id) + '<span>' + co.name + '<small>run ' + (R.loop + 1) + '/' + LOOPS + (co.always ? ' · every room: ' + iceTags(co.always) : '') + '</small>'
+  $('stepList').innerHTML = "<div class='coTag'>" + logo(co.id) + '<span>' + co.name + '<small>run ' + loopTag() + (co.always ? ' · every room: ' + iceTags(co.always) : '') + '</small>'
     + (co.entries.length > 1 ? "<i class='etag' tabindex='0' data-tip=\"" + entryTip(entryOf(R)) + '">' + entryTitle(co, entryOf(R)) + '</i>' : '') + '</span></div>'
     + sections(R).map((sec, i) => {
     const got = R.scores[i];
@@ -1216,7 +1219,7 @@ function showPatch() {
   checkpoint('patch');
   const fresh = R.patches.filter((p) => p.loop === R.loop), ids = [...new Set(fresh.map((p) => p.ice))];
   const hardened = (id: IceId) => id === 'corruption' && R.patches.filter((x) => x.ice === id).length > 1;
-  showResult(false, "<p class='meta'>" + runName() + ' · iteration ' + (R.loop + 1) + '/' + LOOPS + "</p><h2>Patch notes</h2><ul class='patch'>"
+  showResult(false, "<p class='meta'>" + runName() + ' · iteration ' + loopTag() + "</p><h2>Patch notes</h2><ul class='patch'>"
     + '<li>Quotas ×' + growthOf(R) + ': ' + sections(R).map((_, i) => quota(R, i)).join(' / ') + '</li>'
     + ids.map((id) => "<li>" + (hardened(id) ? 'Hardened' : 'New') + " ICE <b class='iceName'>" + ICE[id].name + '</b>: ' + ICE[id].text
       + (id === 'corruption' ? '; it now ' + burnText(burnOf(R, fresh.find((p) => p.ice === id)!.room)) : '') + '</li>').join('')
@@ -1590,25 +1593,25 @@ function startChoice() {
   for (const b of $('modalBox').querySelectorAll<HTMLElement>('[data-pick]'))
     b.onclick = () => { if (setBossIce(R, b.dataset.pick as IceId)) startChoice(); };
 }
-const isOpen = (i: number) => companyOpen(runMode ? [...breached(), ...ROOTKIT_NEEDS] : breached(), i); // Rootkit opens with all of them breached
+const isOpen = (i: number) => companyOpen(breached(runMode), i);
 let firmAt = 0;
 const firmCard = (co: Company | undefined, i: number) => {
   const face = (side: string, body: string) => "<div class='fface " + side + "'>" + body + '</div>';
   const need = COMPANIES[i - 1]?.name ?? '';
   const lock = "<span class='flock'>locked · breach " + need + ' to unlock</span>';
-  const won = co && breached().includes(co.id) ? "<span class='fwon'>breached</span>" : '';
+  const won = co && breached(runMode).includes(co.id) ? "<span class='fwon'>breached</span>" : '';
   const best = co && bestRun(runMode ? runMode + '/' + co.id : co.id);
-  const front = co ? face('front', (runMode ? '' : won) + logo(co.id) + '<b>' + co.name + '</b><p>' + co.text + '</p>'
+  const front = co ? face('front', won + logo(co.id) + '<b>' + co.name + '</b><p>' + co.text + '</p>'
     + (best ? "<span class='fbest'>best " + best.data + DI + ' · ' + fmt(best.ms) + '</span>' : '') + (isOpen(i) ? "<span class='fhint'>details ›</span>" : lock))
     : face('front', logo() + '<b>??? ????????</b><p>Classified. Breach the previous contract to unlock.</p>');
   // ICE no earlier company had.
   const known = COMPANIES.slice(0, i).flatMap((c) => [...c.ice, ...c.patches, ...(c.always ?? [])]), fresh = co && i ? [...co.ice, ...co.patches].filter((id) => !known.includes(id)) : [];
   const back = co ? face('back', '<b>' + co.name + "</b><table class='frooms'><tr><th>room</th><th>size</th><th>matrices</th><th>quota</th></tr>"
-    + co.sections.map((s) => '<tr><td>' + s.name + (s.ice ? ' ' + iceTags(s.ice) : '') + '</td><td>' + roomSize(s.size) + '</td><td>' + s.matrices + '</td><td>' + s.quota + '</td></tr>').join('')
-    + "</table><p class='meta'>" + LOOPS + ' iterations, quotas ×' + QUOTA_GROWTH + ' each</p>'
+    + co.sections.map((s) => '<tr><td>' + s.name + (s.ice ? ' ' + iceTags(s.ice) : '') + '</td><td>' + roomSize(s.size) + '</td><td>' + s.matrices + '</td><td>' + Math.round(baseQuota({ mode: runMode }, s.quota) / 5) * 5 + '</td></tr>').join('')
+    + "</table><p class='meta'>" + LOOPS + ' iterations, quotas ×' + (runMode ? ROOTKIT_QUOTA.growth : QUOTA_GROWTH) + ' each</p>'
     + (co.always ? "<p class='meta'>in every room:<br>" + iceTags(co.always) + '</p>' : '')
     + "<p class='meta'>boss ICE, one per run:<br>" + iceTags(co.ice, fresh) + '</p>' + "<p class='meta'>patches between iterations:<br>" + iceTags(co.patches, fresh) + '</p>'
-    + (fresh.length ? "<p class='meta'><span class='newkey'>bold</span> = new in this contract</p>" : '') + (won ? "<button class='fhint fmap'>map ›</button>" : '') + (isOpen(i) ? '' : lock)) : '';
+    + (fresh.length ? "<p class='meta'><span class='newkey'>bold</span> = new in this contract</p>" : '') + (won && !runMode ? "<button class='fhint fmap'>map ›</button>" : '') + (isOpen(i) ? '' : lock)) : '';
   return "<div class='fcard" + (!co ? ' locked' : isOpen(i) ? '' : ' sealed') + "' role='button' tabindex='0' aria-label='" + (co ? co.name : 'Locked contract') + "'><div class='ftilt'><div class='finner'>"
     + front + back + '</div></div></div>';
 };
@@ -1697,11 +1700,11 @@ function showCompanies(seed: number, back: Mode) {
   showResult(true, "<h2>Choose a target</h2><p class='meta'>" + (runMode ? 'rootkit · ' : '') + "one company per run · click a card for its rooms and ICE</p><div class='carousel'>"
     + order.map((c) => (c >= 0 ? firmCard(shown(c), c) : isOpen(real - 1) ? soonCard() : firmCard(undefined, real))).join('')
     + "<button class='cnav prev' id='cPrev' aria-label='Previous company'>‹</button><button class='cnav next' id='cNext' aria-label='Next company'>›</button></div>"
-    + "<div class='row'>" + (import.meta.env.DEV ? "<button class='btn devbtn' id='devUnlock'>dev · " + (breached().length ? 'lock all' : 'unlock all') + '</button>' : '')
+    + "<div class='row'>" + (import.meta.env.DEV ? "<button class='btn devbtn' id='devUnlock'>dev · " + (breached(runMode).length ? 'lock all' : 'unlock all') + '</button>' : '')
     + "<button class='btn' id='briefing'><span class='ibadge' aria-hidden='true'>i</span>Briefing</button><button class='btn' id='closeFirms'>‹ Modes</button><button class='btn go' id='startFirm'>Start contract ›</button></div>");
   document.getElementById('devUnlock')?.addEventListener('click', () => {
-    const lock = breached().length > 0;
-    setBreached(lock ? [] : COMPANIES.map((c) => c.id));
+    const lock = breached(runMode).length > 0;
+    setBreached(lock ? [] : COMPANIES.map((c) => c.id), runMode);
     setWins(lock ? {} : Object.fromEntries(COMPANIES.map((c) => [c.id, 2])));
     showCompanies(seed, back);
   });
@@ -1926,7 +1929,7 @@ function showResume(sv: SavedRun, seed: number, back: Mode) {
   R.matrix = -1; // a throwaway board behind the dialog, not the saved one
   dealMatrix();
   const rooms = sections(R);
-  showResult(true, "<p class='meta'>saved run</p><h2>Resume " + (R.mode ?? 'contract') + "</h2><p>" + runName() + ' · iteration ' + (R.loop + 1) + '/' + LOOPS
+  showResult(true, "<p class='meta'>saved run</p><h2>Resume " + (R.mode ?? 'contract') + "</h2><p>" + runName() + ' · iteration ' + loopTag()
     + ' · ' + rooms[R.section].name + ' ' + (R.section + 1) + '/' + rooms.length + "</p><p class='meta'>credits " + money(R.credits) + '</p>' + owned()
     + "<div class='row'><button class='btn' id='closeResume'>Close</button><button class='btn' id='abandonRun'>Abandon</button>"
     + "<button class='btn go' id='resumeRun'>Resume ›</button></div>");
@@ -1976,7 +1979,7 @@ function enterSection() {
   const sec = rooms[R.section];
   const at = (i: number) => (i < R.section ? ' done' : i === R.section ? ' now' : '');
   const route = rooms.map((s, i) => (i ? "<i class='link" + at(i) + "'></i>" : '') + "<span class='node" + at(i) + "'>" + s.name + '</span>').join('');
-  showResult(true, "<p class='meta'>" + runName() + ' · iteration ' + (R.loop + 1) + '/' + LOOPS + ' · section ' + (R.section + 1) + '/' + rooms.length + '</p><h2>' + sec.name + "</h2><div class='route'>"
+  showResult(true, "<p class='meta'>" + runName() + ' · iteration ' + loopTag() + ' · section ' + (R.section + 1) + '/' + rooms.length + '</p><h2>' + sec.name + "</h2><div class='route'>"
     + route + '</div><p>' + sec.brief + "</p><p class='meta'>" + roomSize(sec.size) + ' · ' + sec.matrices
     + (sec.matrices > 1 ? ' matrices' : ' matrix') + ' · quota ' + quota(R) + DI + '</p>'
     + roomIce(R).map((id) => iceRule(id, R.patches.some((p) => p.ice === id && p.room === R.section && p.loop === R.loop) ? 'PATCHED' : 'ICE')).join('')
@@ -2041,7 +2044,7 @@ function dealMatrix(seed?: number) {
   // Company look: its logo as a watermark under the matrix, its motif behind the contract.
   $('wmark').innerHTML = logo(COMPANIES[R.company].id);
   $('steps').dataset.co = COMPANIES[R.company].id;
-  $('meta').textContent = 'Run ' + (R.loop + 1) + '/' + LOOPS + ' · ' + sections(R)[R.section].name + ' ' + (R.section + 1) + '/' + sections(R).length;
+  $('meta').textContent = 'Run ' + loopTag() + ' · ' + sections(R)[R.section].name + ' ' + (R.section + 1) + '/' + sections(R).length;
   ({ puzzle: S.puzzle, m: M } = dealBoard(seed ?? nextSeed(R), R));
   tOrder = [];
   armed = null;
@@ -2340,7 +2343,7 @@ function finish(sc: number, disconnected = false) {
       : "<p class='meta'>bonus " + (met ? 'met' : 'missed') + ' · ' + BOUNTIES[M.bounty].name + '</p>';
     const cpl = compileOf(bill, true);
     const credits = R.earned.map(line).join('') + (cpl?.up ? "<p class='meta cplup'>▲ Compiler · " + payFile(cpl.id) + ' is now Lv' + payBase(R, cpl.id) + '</p>' : '') + bonus
-      + (out === 'win' && !R.mode ? winUnlocks(co, next) : '');
+      + (out !== 'win' ? '' : !R.mode ? winUnlocks(co, next) : recordBreach(co.id, R.mode) && next ? "<p class='iceRule unlock'><b>Unlocked · " + next.name + '</b> ' + next.text + '</p>' : '');
     const btn = (id: string, label: string, cls = 'go') => "<div class='row'><button class='btn' id='viewMatrix'>View matrix</button>" + SUM_CATALOG + "<button class='btn " + cls + "' id='" + id + "'" + (claim ? ' disabled' : '') + '>' + label + '</button></div>';
     showResult(out !== 'lose' && (out !== 'continue' || bill.total > 0), out === 'continue'
       ? matrixSummary(bill, credits) + btn('runNext', 'Next matrix ›').replace("<button class='btn go'", (snapOk
@@ -2348,10 +2351,11 @@ function finish(sc: number, disconnected = false) {
         ? "<button class='btn' id='runExit' data-tip='Quota met: leave now and skip the rest of this room. +$" + exitCredit(R) + " per skipped matrix" + (R.roomFull ? ' (after a full)' : ', $' + EXIT_FULL_CREDIT + ' after a full') + ".'"
           + (claim ? ' disabled' : '') + '>Exit room · ' + money(exitCredit(R) * (sections(R)[R.section].matrices - played(R)), '+') + ' ›</button>' : '') + "<button class='btn go'")
       : out === 'section' || out === 'loop' ? roomSummary(bill, credits) + btn(out === 'loop' ? 'runLoop' : 'runSection', out === 'loop' ? 'Patch notes ›' : 'Exit room ›', 'go exit')
-        : runSummary(out === 'win', bill, credits) + btn('runNew', 'New run').replace('</div>', "<button class='btn' id='shareRun'>Copy result</button><button class='btn' id='exportLog'>Export log</button></div>"));
+        : runSummary(out === 'win', bill, credits) + btn('runNew', 'New run').replace('</div>', "<button class='btn' id='shareRun'>Copy result</button><button class='btn' id='exportLog'>Export log</button>"
+          + (out === 'win' ? "<button class='btn go' id='runEndless' data-tip='Go on past the last iteration: quotas keep growing, new ICE keeps coming, the run ends at the first failed room. The win is already yours.'>Endless ›</button>" : '') + '</div>'));
     if (out === 'win' || out === 'lose') {
       $('exportLog').onclick = () => exportRun(out, bill);
-      const txt = runShareText(out === 'win');
+      const txt = runShareText(out === 'win' || !!R.endless);
       wireCopy('shareRun', () => txt);
     }
     if (claim) $('claim').onclick = () => rollReward(M.bounty!, M.rewards);
@@ -2658,6 +2662,7 @@ function showResult(win: boolean, html: string) {
   on('runExit', exitEarly);
   on('runSection', () => { nextSection(R); showOffer(); });
   on('runLoop', () => { nextSection(R); showPatch(); });
+  on('runEndless', () => { R.endless = true; nextSection(R); showPatch(); });
   on('runNew', () => setMode('run'));
   on('viewMatrix', () => peek());
   on('sumCatalog', summaryCatalog);

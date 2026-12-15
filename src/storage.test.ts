@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { bestRun, firstResult, parseBackup, recordBest, recordFirst, recordWin, setBreached, wins } from './storage';
+import { bestRun, breached, firstResult, parseBackup, recordBest, recordBreach, recordFirst, recordWin, setBreached, wins } from './storage';
 import { COMPANIES, entriesOpen, entryKey } from './roguelike';
 
 beforeEach(() => {
@@ -61,6 +61,13 @@ describe('wins and entries', () => {
     expect(wins('meridian')).toBe(2);
     setBreached([]);
     expect(wins('meridian')).toBe(2);
+  });
+
+  it('Rootkit keeps its own breaches', () => {
+    setBreached([]);
+    expect(recordBreach('kestrel', 'rootkit')).toBe(true);
+    expect([breached('rootkit'), breached()]).toEqual([['kestrel'], []]);
+    expect(recordBreach('kestrel', 'rootkit')).toBe(false);
   });
 
   it('entriesOpen caps at 3', () => {

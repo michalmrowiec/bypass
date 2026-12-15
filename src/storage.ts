@@ -21,15 +21,16 @@ export function recordFirst(id: string, time: number): boolean {
   return true;
 }
 
-// Run mode: ids of the companies breached so far; each one opens the next.
+// Run mode: ids of the companies breached so far; each one opens the next. Rootkit keeps its own list.
 const BREACHED = 'bypass:breached';
-export const breached = (): string[] => load<string[]>(BREACHED) ?? [];
-export const setBreached = (ids: string[]) => save(BREACHED, ids);
+const breachKey = (mode?: string) => (mode ? BREACHED + ':' + mode : BREACHED);
+export const breached = (mode?: string): string[] => load<string[]>(breachKey(mode)) ?? [];
+export const setBreached = (ids: string[], mode?: string) => save(breachKey(mode), ids);
 // Adds a breached company; returns whether it is new.
-export function recordBreach(id: string): boolean {
-  const all = breached();
+export function recordBreach(id: string, mode?: string): boolean {
+  const all = breached(mode);
   if (all.includes(id)) return false;
-  setBreached([...all, id]);
+  setBreached([...all, id], mode);
   return true;
 }
 

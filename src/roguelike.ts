@@ -196,8 +196,11 @@ export const LOOPS = 3;
 export const ROOTKIT_NEEDS = ['kestrel', 'meridian', 'ashgrove', 'argus', 'loopline'];
 export const QUOTA_GROWTH = 2.5;
 // Rounded to 5 so later iterations read as clean numbers.
-export const growthOf = (s: { company: number; entry?: string }) => entryOf(s).quotaGrowth ?? QUOTA_GROWTH;
-export const quota = (s: RunState, i = s.section) => Math.round((sections(s)[i].quota * growthOf(s) ** s.loop) / 5) * 5;
+// Rootkit's service scores far higher, from the first room and much more once the server grows.
+export const ROOTKIT_QUOTA = { start: 1.5, growth: 10 };
+export const growthOf = (s: { company: number; entry?: string; mode?: string }) => (s.mode ? ROOTKIT_QUOTA.growth : entryOf(s).quotaGrowth ?? QUOTA_GROWTH);
+export const baseQuota = (s: { mode?: string }, q: number) => (s.mode ? q * ROOTKIT_QUOTA.start : q);
+export const quota = (s: RunState, i = s.section) => Math.round((baseQuota(s, sections(s)[i].quota) * growthOf(s) ** s.loop) / 5) * 5;
 
 // Shared run result: a square per finished room and a line per iteration, by data over the quota.
 export function shareSquares(s: RunState): string[] {
@@ -289,6 +292,7 @@ export function sectionMatrix(section: number, items: ItemId[] = [], company = 0
 export interface RunState {
   seed: number;
   mode?: 'rootkit'; // missing = Contract
+  endless?: boolean; // won, and goes on past the last iteration until a room fails
   service?: Service; // Rootkit: the program on the server
   svcKept?: Kept; // Rootkit: its safes, until the room ends
   company: number; // index into COMPANIES
@@ -447,7 +451,7 @@ function closeRoom(s: RunState): MatrixOutcome {
   earn(s, s.data - goal + ' data over the quota (1 per ' + SURPLUS_PER_CREDIT + ', max ' + SURPLUS_CAP + ')',
     Math.min(SURPLUS_CAP, Math.floor((s.data - goal) / SURPLUS_PER_CREDIT)));
   if (s.items.includes('chip') && !s.roomIdle && !minerIdle(s)) earn(s, 'Credit chip pool', 1);
-  return !isBoss(s) ? 'section' : s.loop < LOOPS - 1 ? 'loop' : 'win';
+  return !isBoss(s) ? 'section' : s.loop < LOOPS - 1 || s.endless ? 'loop' : 'win';
 }
 
 // Overtime: half the data over the quota starts the next room (none past the boss).
@@ -621,7 +625,7 @@ interface Daemon {
 export const CRON_DATA = 8, ROTATE_DATA = 5;
 export const LONGJUMP_DATA = 15, SPRAY_DATA = 25;
 export const PAINT_DATA = 7, PAINT_KEEP = 0.2;
-export const SOLDER_DATA = 4, DEFRAG_BOOST = 0.4, ZEROFILL_MULT = 0.3;
+export const SOLDER_DATA = 4, DEFRAG_BOOST = 0.4, ZEROFILL_MULT = 0.2;
 
 export const DAEMONS = {
   chain: { name: 'Chain', family: 'Splicer', rarity: 'rare', text: '+0.5 boost per buffer slot shared by 2 uploaded targets',
@@ -686,8 +690,8 @@ export const DAEMONS = {
     score: (f) => (f.joints ? { flat: SOLDER_DATA * f.joints } : null) },
   defrag: { name: 'Defrag', family: 'Runner', rarity: 'rare', text: '+' + DEFRAG_BOOST + ' boost per picked cell with 3+ picked neighbours (no diagonals); an ICE ## cell counts as picked',
     score: (f) => (f.packed ? { boost: Math.round(DEFRAG_BOOST * f.packed * 10) / 10 } : null) },
-  zerofill: { name: 'Zero-fill', family: 'Runner', rarity: 'legendary', text: '×(1 + ' + ZEROFILL_MULT + ' per cell), counting picked cells with 3+ picked neighbours, when every target is uploaded; an ICE ## cell counts as picked',
-    score: (f) => (f.all && f.packed ? { mult: Math.round((1 + ZEROFILL_MULT * f.packed) * 10) / 10 } : null) },
+  zerofill: { name: 'Zero-fill', family: 'Runner', rarity: 'legendary', text: '×(1 + ' + ZEROFILL_MULT + ' per cell), counting picked cells with 3+ picked neighbours; an ICE ## cell counts as picked',
+    score: (f) => (f.packed ? { mult: Math.round((1 + ZEROFILL_MULT * f.packed) * 10) / 10 } : null) },
   sandbag: { name: 'Sandbag', family: 'Ghost', rarity: 'rare', scope: 'room',
     text: '+1.5 boost for the rest of the room per matrix you Disconnect with at most 1 target uploaded',
     score: (_f, s) => (s.stacks.sandbag ? { boost: 1.5 * s.stacks.sandbag } : null),
@@ -895,6 +899,7 @@ export function finishMatrix(s: RunState, ctx: MatrixCtx, disconnected: boolean)
   const score = scoreMatrix(ctx, s);
   daemonsAfterMatrix(ctx, s, disconnected);
   if (ctx.svc && s.service) s.svcKept = keptOf(s.service, ctx.svc);
+  if (ctx.svc?.cash) earn(s, 'service', ctx.svc.cash);
   const met = !!ctx.bounty && bountyMet(ctx.bounty, ctx);
   if (facts(ctx).all) { earn(s, 'every target uploaded', FULL_CREDIT); s.roomFull = true; }
   if (score.pay) {
@@ -1118,7 +1123,7 @@ export function movePreview(path: Cell[], cell: Cell, n: number, daemons: Daemon
     const tenth = (x: number) => Math.round(x * 10) / 10;
     if (j && daemons.includes('solder')) out.push({ id: 'solder', name: 'solder', now: num(SOLDER_DATA * a.joints), add: '+' + SOLDER_DATA * j, kind: 'data' });
     if (k && daemons.includes('defrag')) out.push({ id: 'defrag', name: 'defrag', now: num(tenth(DEFRAG_BOOST * a.packed)), add: '+' + tenth(DEFRAG_BOOST * k) + ' boost', kind: 'boost' });
-    if (k && daemons.includes('zerofill')) out.push({ id: 'zerofill', name: 'zero-fill', add: '×' + tenth(1 + ZEROFILL_MULT * b.packed), kind: 'boost', note: 'with every target uploaded' });
+    if (k && daemons.includes('zerofill')) out.push({ id: 'zerofill', name: 'zero-fill', add: '×' + tenth(1 + ZEROFILL_MULT * b.packed), kind: 'boost' });
   }
   return out;
 }

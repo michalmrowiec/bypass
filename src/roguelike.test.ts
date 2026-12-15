@@ -253,11 +253,11 @@ describe('daemons', () => {
     expect(fired({ path: square, grid }, 'solder', 'defrag')).toEqual([['solder', { flat: 24 }], ['defrag', { boost: 0.8 }]]);
     expect(fired({ path: square, grid, mask: ['..#', '..#'] }, 'solder', 'defrag')).toEqual([['solder', { flat: 16 }]]);
     expect(fired({ path: [[0, 4], [0, 5]] }, 'solder')).toEqual([]); // two port matrices, n 5
-    // Zero-fill needs every target.
-    expect(fired({ path: block, targets: tgt.slice(0, 2) }, 'zerofill')).toEqual([['zerofill', { mult: 1.6 }]]);
-    expect(fired({ path: block }, 'zerofill')).toEqual([]);
+    // Zero-fill pays with or without every target.
+    expect(fired({ path: block, targets: tgt.slice(0, 2) }, 'zerofill')).toEqual([['zerofill', { mult: 1.4 }]]);
+    expect(fired({ path: block }, 'zerofill')).toEqual([['zerofill', { mult: 1.4 }]]);
     expect(movePreview(block.slice(0, 5), [1, 2], 5, ['solder', 'defrag', 'zerofill']).map((p) => [p.id, p.now, p.add])).toEqual(
-      [['solder', '20', '+8'], ['defrag', '0.4', '+0.4 boost'], ['zerofill', undefined, '×1.6']]);
+      [['solder', '20', '+8'], ['defrag', '0.4', '+0.4 boost'], ['zerofill', undefined, '×1.4']]);
   });
 
   it('a swapped out daemon takes its stack and paint with it', () => {
@@ -634,6 +634,11 @@ describe('iterations', () => {
     s.scores[BOSS] = [0];
     s.data = 0;
     expect(endMatrix(s, quota(s), 0)).toBe('win');
+    // Endless: the boss opens a 4th iteration with more ICE, until a room fails.
+    Object.assign(s, { endless: true, data: 0 });
+    s.scores[BOSS] = [0];
+    expect(endMatrix(s, quota(s), 0)).toBe('loop');
+    expect([nextSection(s)!.length > 0, s.loop, quota(s, 0)]).toEqual([true, 3, Math.round((COMPANIES[0].sections[0].quota * 2.5 ** 3) / 5) * 5]);
   });
 
   it('ICE covers ~60% of rooms in iteration 2, every room in iteration 3 with ~1/3 doubled', () => {

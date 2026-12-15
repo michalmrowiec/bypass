@@ -210,6 +210,12 @@ export function applyPick(b: Board, r: number, c: number, alt = false): PickResu
   serve(b, 'pick');
   for (let n = was + 1; n <= up; n++) serve(b, 'upload', n);
   if (up > was && up === puzzle.targets.length) serve(b, 'all');
+  // Told once, when a target is still missing and none can be uploaded any more.
+  const svc = b.ctx.svc, st = m.svc;
+  if (svc && st && !st.open && !st.fired.stuck && up < puzzle.targets.length && svc.service.stacks.some((s) => s.b[0]?.t === 'on_stuck') && isStuck(b, true)) {
+    st.fired.stuck = 1;
+    serve(b, 'stuck');
+  }
   return 'picked';
 }
 
