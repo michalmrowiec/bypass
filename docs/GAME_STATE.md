@@ -141,6 +141,19 @@ Pełne opisy są w `DAEMONS` w `src/roguelike.ts`.
 
 **W skrypcie:** Bridge, Loopback, Mux, Wildcard v2 i Rewind użyte podczas pisania skryptu stają się jego krokami, a `./run` sam ich używa. Split i Bitshift działają od razu.
 
+### Talia żetonów kodów (od 2026-12-17)
+- Run ma **talię żetonów**: żeton = kod + ulepszenia. Start: po `⌈największa plansza firmy / 5⌉ + 2` każdego kodu (Kestrel 60, Meridian 75). Oba tryby.
+- Każda matryca **losuje rękę** bez zwracania: tyle żetonów, ile plansza ma pól, i generator układa planszę z tych kodów (trasa i targety też). Gdy talia jest mniejsza od planszy, brakujące pola są **puste** (dziury poza trasą, nigdy cały rząd czy kolumna).
+- **Podłoga talii** `⌈0,8 × największa plansza⌉` (Kestrel 40, Meridian 52): niszczarka nie zejdzie niżej i zawsze zostają ≥2 różne kody.
+- Ulepszenia żetonu (na stałe, do końca runu):
+  - **Compressed**: pick nie zabiera slotu bufora (bufor +1). Na polu przerywana cyjanowa ramka.
+  - **Dual**: drugi kod do wyboru, stały dla żetonu.
+  - **Port**: żeton to jeden koniec pary portów w tej samej matrycy (od następnej planszy). Najwyżej 3 pary; nie w pokojach z Firewall, Corruption albo Conveyor.
+  - **Sleeper**: zbiera +2 danych za każdy pick w każdej matrycy; na trasie matrycy z wgraniem wypłaca całość (linia „deck” w rachunku) i zaczyna od 0. Pula widoczna na polu („z+N”).
+- **Bileciki** (półka sklepu, zamiast modułu; schowek max 3, nie zajmują racka): Compress / Fork (Dual) / Tunnel (Port) / Sleeper ($3): wybierasz pole z żetonem; Clone / Shred ($2) oznaczają losowy slot bufora, a po matrycy z wgraniem kod z tego slotu dostaje kopię albo wypada z talii. Używane tylko przed pierwszym pickiem; rząd przycisków pod buforem, Esc rozbraja.
+- Katalog ma zakładkę **deck**: liczba żetonów per kod, ulepszone żetony, podłoga, trzymane bileciki.
+- Stare zapisy runu dostają świeżą talię (bieżąca matryca startuje od nowa).
+
 ### Payloady i patch.zip
 Każda matryca z uploadem gra jeden payload, najwyższy pasujący z listy. Poziom 1 daje bazę danych, każdy następny dokłada tyle samo danych i mnożnik.
 
