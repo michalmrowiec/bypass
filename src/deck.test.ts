@@ -104,6 +104,17 @@ describe('run deals from the deck', () => {
     for (let sd = 1; sd <= 10; sd++) expect(dealRunMatrix(sd, s).ports ?? []).toEqual([]);
   });
 
+  it('every room of every company deals from a full, a floor-sized, an all-port and a one-code-heavy deck', () => {
+    COMPANIES.forEach((co, ci) => co.sections.forEach((_, sec) => {
+      const full = newDeck(co), decks = [full, full.slice(0, deckFloor(co)), full.map((t) => ({ ...t, mods: ['port' as const] })),
+        [...full.filter((t) => t.code === co.codes[0]), ...co.codes.slice(1).map((code) => ({ code, mods: [] }))]];
+      for (const deck of decks) for (const sd of [1, 2]) {
+        const s: RunState = { ...newRunState(sd, ci), section: sec, deck, loop: sd - 1 }, p = dealRunMatrix(sd, s);
+        for (const [k, i] of Object.entries(p.tok!)) { const [r, c] = k.split(',').map(Number); expect(deck[i].code).toBe(p.grid[r][c]); }
+      }
+    }));
+  });
+
   it('an old save gets a fresh deck and says so; a new one is left alone', () => {
     const old = { ...newRunState(5) } as RunState;
     delete old.deck; delete (old as Partial<RunState>).tickets;

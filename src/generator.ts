@@ -182,8 +182,9 @@ function fillFromBag(grid: string[][], bag: string[], seq: string[], ports: [[nu
   for (const c of seq) if (!take(c) && strict) return null;
   const ends = ports.slice(ports.length - portCodes.length).map((pr) => pr[0]);
   for (const [k, [y, x]] of ends.entries()) {
-    if (grid[y][x]) { if (grid[y][x] !== portCodes[k]) return null; continue; }
-    if (!take(portCodes[k])) return null;
+    // After the strict tries a port end keeps whatever code it got (its token then stays off the board).
+    if (grid[y][x]) { if (grid[y][x] !== portCodes[k] && strict) return null; continue; }
+    if (!take(portCodes[k]) && strict) return null;
     grid[y][x] = portCodes[k];
   }
   for (let i = left.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [left[i], left[j]] = [left[j], left[i]]; }

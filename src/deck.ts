@@ -32,7 +32,7 @@ export function drawHand(seed: number, deck: Token[], n: number): number[] {
 // Dual tokens bring their second code (not on a port). Cells without a token of their code stay bare.
 export function mapTokens(p: Puzzle, hand: number[], deck: Token[], portToks: number[] = []): Record<string, number> {
   const tok: Record<string, number> = {}, ports = p.ports ?? [];
-  ports.slice(ports.length - portToks.length).forEach(([[y, x]], k) => (tok[y + ',' + x] = portToks[k]));
+  ports.slice(ports.length - portToks.length).forEach(([[y, x]], k) => { if (p.grid[y][x] === deck[portToks[k]].code) tok[y + ',' + x] = portToks[k]; });
   const free = new Map<string, number[]>();
   for (const i of hand) if (!portToks.includes(i)) free.set(deck[i].code, [...(free.get(deck[i].code) ?? []), i]);
   p.grid.forEach((row, y) => row.forEach((v, x) => {
