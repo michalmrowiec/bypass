@@ -245,19 +245,20 @@ describe('daemons', () => {
     const fired = (c: Partial<typeof ctx> & { grid?: string[][]; mask?: string[] }, ...d: DaemonId[]) => scoreMatrix({ ...ctx, ...c }, run(...d)).fired;
     const square: [number, number][] = [[0, 0], [1, 0], [1, 1], [0, 1]], block: [number, number][] = [...square, [0, 2], [1, 2]];
     expect(fired({ path: ctx.path }, 'solder', 'defrag')).toEqual([]); // long moves touch nothing
-    expect(fired({ path: square }, 'solder', 'defrag')).toEqual([['solder', { flat: 16 }]]);
-    expect(fired({ path: block }, 'solder', 'defrag')).toEqual([['solder', { flat: 28 }], ['defrag', { boost: 0.8 }]]);
+    expect(fired({ path: square }, 'solder', 'defrag')).toEqual([['solder', { flat: 16 }], ['defrag', { boost: 0.8 }]]);
+    expect(fired({ path: block }, 'solder', 'defrag')).toEqual([['solder', { flat: 28 }], ['defrag', { boost: 1.2 }]]);
+    expect(fired({ path: square }, 'zerofill')).toEqual([]); // 2 neighbours are not enough for Zero-fill
     expect(fired({ path: [...square, [0, 0]] }, 'solder')).toEqual([['solder', { flat: 16 }]]); // a Loopback pick is the same cell
     // ICE ## counts as picked, a cell the board's shape lacks does not.
     const grid = [['A', 'B', '##'], ['C', 'D', '##']];
     expect(fired({ path: square, grid }, 'solder', 'defrag')).toEqual([['solder', { flat: 24 }], ['defrag', { boost: 0.8 }]]);
-    expect(fired({ path: square, grid, mask: ['..#', '..#'] }, 'solder', 'defrag')).toEqual([['solder', { flat: 16 }]]);
+    expect(fired({ path: square, grid, mask: ['..#', '..#'] }, 'solder', 'defrag', 'zerofill')).toEqual([['solder', { flat: 16 }], ['defrag', { boost: 0.8 }]]);
     expect(fired({ path: [[0, 4], [0, 5]] }, 'solder')).toEqual([]); // two port matrices, n 5
     // Zero-fill pays with or without every target.
-    expect(fired({ path: block, targets: tgt.slice(0, 2) }, 'zerofill')).toEqual([['zerofill', { mult: 1.4 }]]);
-    expect(fired({ path: block }, 'zerofill')).toEqual([['zerofill', { mult: 1.4 }]]);
+    expect(fired({ path: block, targets: tgt.slice(0, 2) }, 'zerofill')).toEqual([['zerofill', { mult: 1.6 }]]);
+    expect(fired({ path: block }, 'zerofill')).toEqual([['zerofill', { mult: 1.6 }]]);
     expect(movePreview(block.slice(0, 5), [1, 2], 5, ['solder', 'defrag', 'zerofill']).map((p) => [p.id, p.now, p.add])).toEqual(
-      [['solder', '20', '+8'], ['defrag', '0.4', '+0.4 boost'], ['zerofill', undefined, '×1.4']]);
+      [['solder', '20', '+8'], ['defrag', '0.8', '+0.4 boost'], ['zerofill', undefined, '×1.6']]);
   });
 
   it('a swapped out daemon takes its stack and paint with it', () => {

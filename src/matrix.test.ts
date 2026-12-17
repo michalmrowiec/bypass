@@ -323,5 +323,7 @@ describe('Solder joints', () => {
     const on = view(['solder']), off = view(['crawler']);
     expect([on(0, 0).tags, on(0, 1).tags, on(1, 0).tags, on(1, 1).tags]).toEqual([['jr', 'jd'], ['jr', 'jd', 'pk'], ['jr'], []]);
     expect(off(0, 0).tags).toEqual([]);
+    const defrag = view(['defrag']); // 2 neighbours show faintly only with Defrag
+    expect([defrag(0, 0).tags, defrag(0, 1).tags]).toEqual([['jr', 'jd', 'pk2'], ['jr', 'jd', 'pk']]);
   });
 });

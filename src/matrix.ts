@@ -81,7 +81,7 @@ export function canPick(b: Board, r: number, c: number): boolean {
   }
 }
 
-export interface CellView { code: string; alt?: string; hidden: boolean; cls: string[]; tags: ('node' | 'trap' | 'rep' | 'cash' | 'jr' | 'jd' | 'pk')[]; burnLeft?: number; paint?: number }
+export interface CellView { code: string; alt?: string; hidden: boolean; cls: string[]; tags: ('node' | 'trap' | 'rep' | 'cash' | 'jr' | 'jd' | 'pk' | 'pk2')[]; burnLeft?: number; paint?: number }
 
 // What a cell shows; `cls` are the cell's CSS classes, except 'ok' (pickable), which the UI adds.
 export function cellView(b: Board, r: number, c: number): CellView {
@@ -105,12 +105,14 @@ export function cellView(b: Board, r: number, c: number): CellView {
   if (first?.[1] === c) cls.push('circC');
   // Paid once per cell: still struck after Rewind frees it or Loopback re-picks it.
   if (paint && b.run.path.some((p) => same(p, r, c))) cls.push('paid');
-  // Solder, Defrag, Zero-fill: a joint towards the next cell right and below; cells with 3+ neighbours stand out.
+  // Solder, Defrag, Zero-fill: a joint towards the next cell right and below; cells with 3+ neighbours stand out, with Defrag 2 neighbours faintly.
   if (b.ctx.daemons.some((id) => PACKERS.includes(id))) {
     const ctx = { path: b.run.path, n: grid.length, grid, mask: b.puzzle.mask };
     if (touches([r, c], [r, c + 1], ctx)) tags.push('jr');
     if (touches([r, c], [r + 1, c], ctx)) tags.push('jd');
-    if (b.run.path.some((p) => same(p, r, c)) && isPacked([r, c], ctx)) tags.push('pk');
+    const on = b.run.path.some((p) => same(p, r, c));
+    if (on && isPacked([r, c], ctx)) tags.push('pk');
+    else if (on && b.ctx.daemons.includes('defrag') && isPacked([r, c], ctx, 2)) tags.push('pk2');
   }
   // Ping: a solution's first cell, until the first pick.
   if (b.ctx.items.includes('ping') && !b.run.path.length && !b.over && same(path?.[0], r, c)) cls.push('ping');

@@ -263,7 +263,7 @@ const rowName = (r: number) => (S.mode === 'run' && COMPANIES[R.company].rowLabe
 const colName = (c: number) => (S.mode === 'run' && COMPANIES[R.company].colLabel?.(c)) || '+' + c;
 
 let beltSeen = 0;
-const TAG = { jr: "<i class='jt jr'></i>", jd: "<i class='jt jd'></i>", pk: "<i class='pk'></i>", get node() { return "<i class='ntag'>+" + nodeData(R.items) + DI + '</i>'; }, trap: "<i class='ntag ttag'>×.5</i>", rep: "<i class='ntag rtag'>×2</i>", cash: "<i class='ntag ctag'>+$1</i>" };
+const TAG = { jr: "<i class='jt jr'></i>", jd: "<i class='jt jd'></i>", pk: "<i class='pk'></i>", pk2: "<i class='pk pk2'></i>", get node() { return "<i class='ntag'>+" + nodeData(R.items) + DI + '</i>'; }, trap: "<i class='ntag ttag'>×.5</i>", rep: "<i class='ntag rtag'>×2</i>", cash: "<i class='ntag ctag'>+$1</i>" };
 
 // Installed daemons per family (lowercase), most first.
 const famCounts = (ids: DaemonId[]): [string, number][] => {

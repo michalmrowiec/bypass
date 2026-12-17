@@ -515,6 +515,7 @@ interface Facts {
   keys: string[]; // 'r,c' of each pick
   joints: number; // pairs of touching picked cells
   packed: number; // picked cells with 3+ picked neighbours
+  snug: number; // picked cells with 2+ picked neighbours
 }
 
 type Cell = [number, number];
@@ -538,13 +539,13 @@ export function touches(a: Cell, b: Cell, { path, n, grid, mask }: Pick<MatrixCt
   const ice = ([r, c]: Cell) => grid?.[r]?.[c] === BLOCK && mask?.[r]?.[c] !== '#';
   return on(a) ? on(b) || ice(b) : on(b) && ice(a);
 }
-export const isPacked = (p: Cell, b: Parameters<typeof touches>[2]) =>
-  ([[-1, 0], [1, 0], [0, -1], [0, 1]] as Cell[]).filter(([y, x]) => touches(p, [p[0] + y, p[1] + x], b)).length >= 3;
+export const isPacked = (p: Cell, b: Parameters<typeof touches>[2], min = 3) =>
+  ([[-1, 0], [1, 0], [0, -1], [0, 1]] as Cell[]).filter(([y, x]) => touches(p, [p[0] + y, p[1] + x], b)).length >= min;
 function packing(b: Parameters<typeof touches>[2]) {
   const cells = b.path.filter((p, i) => b.path.findIndex((q) => q[0] === p[0] && q[1] === p[1]) === i);
   const joints = new Set(cells.flatMap(([r, c]) => ([[r - 1, c], [r + 1, c], [r, c - 1], [r, c + 1]] as Cell[])
     .filter((q) => touches([r, c], q, b)).map((q) => [r + ',' + c, q.join()].sort().join('|'))));
-  return { joints: joints.size, packed: cells.filter((p) => isPacked(p, b)).length };
+  return { joints: joints.size, packed: cells.filter((p) => isPacked(p, b)).length, snug: cells.filter((p) => isPacked(p, b, 2)).length };
 }
 // Picks alternate row/column, so consecutive cells share a lane; the move length is the distance along it.
 const moveLen = (a: Cell, b: Cell) => (a[0] === b[0] ? Math.abs(a[1] - b[1]) : Math.abs(a[0] - b[0]));
@@ -625,7 +626,7 @@ interface Daemon {
 export const CRON_DATA = 8, ROTATE_DATA = 5;
 export const LONGJUMP_DATA = 15, SPRAY_DATA = 25;
 export const PAINT_DATA = 7, PAINT_KEEP = 0.2;
-export const SOLDER_DATA = 4, DEFRAG_BOOST = 0.4, ZEROFILL_MULT = 0.2;
+export const SOLDER_DATA = 4, DEFRAG_BOOST = 0.2, ZEROFILL_MULT = 0.3;
 
 export const DAEMONS = {
   chain: { name: 'Chain', family: 'Splicer', rarity: 'rare', text: '+0.5 boost per buffer slot shared by 2 uploaded targets',
@@ -688,8 +689,8 @@ export const DAEMONS = {
   // Clearing one corner of the board instead of running across it.
   solder: { name: 'Solder', family: 'Runner', text: '+' + SOLDER_DATA + ' data per pair of picked cells side by side; an ICE ## cell counts as picked',
     score: (f) => (f.joints ? { flat: SOLDER_DATA * f.joints } : null) },
-  defrag: { name: 'Defrag', family: 'Runner', rarity: 'rare', text: '+' + DEFRAG_BOOST + ' boost per picked cell with 3+ picked neighbours (no diagonals); an ICE ## cell counts as picked',
-    score: (f) => (f.packed ? { boost: Math.round(DEFRAG_BOOST * f.packed * 10) / 10 } : null) },
+  defrag: { name: 'Defrag', family: 'Runner', rarity: 'rare', text: '+' + DEFRAG_BOOST + ' boost per picked cell with 2+ picked neighbours (no diagonals); an ICE ## cell counts as picked',
+    score: (f) => (f.snug ? { boost: Math.round(DEFRAG_BOOST * f.snug * 10) / 10 } : null) },
   zerofill: { name: 'Zero-fill', family: 'Runner', rarity: 'legendary', text: '×(1 + ' + ZEROFILL_MULT + ' per cell), counting picked cells with 3+ picked neighbours; an ICE ## cell counts as picked',
     score: (f) => (f.packed ? { mult: Math.round((1 + ZEROFILL_MULT * f.packed) * 10) / 10 } : null) },
   sandbag: { name: 'Sandbag', family: 'Ghost', rarity: 'rare', scope: 'room',
@@ -1119,10 +1120,10 @@ export function movePreview(path: Cell[], cell: Cell, n: number, daemons: Daemon
     out.push({ id: 'zigzag', name: 'zigzag', now: num(0.5 * moves.filter((d, i) => i > 0 && d > moves[i - 1]).length), add: '+0.5 boost', kind: 'boost' });
   }
   if (daemons.some((id) => PACKERS.includes(id))) {
-    const a = packing({ path, n, grid, mask }), b = packing({ path: [...path, cell], n, grid, mask }), j = b.joints - a.joints, k = b.packed - a.packed;
+    const a = packing({ path, n, grid, mask }), b = packing({ path: [...path, cell], n, grid, mask }), j = b.joints - a.joints, k = b.packed - a.packed, k2 = b.snug - a.snug;
     const tenth = (x: number) => Math.round(x * 10) / 10;
     if (j && daemons.includes('solder')) out.push({ id: 'solder', name: 'solder', now: num(SOLDER_DATA * a.joints), add: '+' + SOLDER_DATA * j, kind: 'data' });
-    if (k && daemons.includes('defrag')) out.push({ id: 'defrag', name: 'defrag', now: num(tenth(DEFRAG_BOOST * a.packed)), add: '+' + tenth(DEFRAG_BOOST * k) + ' boost', kind: 'boost' });
+    if (k2 && daemons.includes('defrag')) out.push({ id: 'defrag', name: 'defrag', now: num(tenth(DEFRAG_BOOST * a.snug)), add: '+' + tenth(DEFRAG_BOOST * k2) + ' boost', kind: 'boost' });
     if (k && daemons.includes('zerofill')) out.push({ id: 'zerofill', name: 'zero-fill', add: '×' + tenth(1 + ZEROFILL_MULT * b.packed), kind: 'boost' });
   }
   return out;
