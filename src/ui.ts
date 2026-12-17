@@ -424,8 +424,9 @@ function render() {
   // Deck tickets: usable before the first pick; an upgrade waits for a cell, clone and shred mark a slot at once.
   const tks = $('tickets'), tkOpen = S.mode === 'run' && !S.over && !S.dealing && !S.run.path.length;
   if (!tkOpen) tk = null;
-  tks.hidden = S.mode !== 'run' || !R.tickets?.length;
-  tks.innerHTML = (R.tickets ?? []).map((id, i) => "<button class='tkt' data-ticket='" + i + "' aria-pressed='" + (tk === id && R.tickets!.indexOf(id) === i) + "'" + (tkOpen ? '' : ' disabled')
+  $('ticketPane').hidden = S.mode !== 'run';
+  $('ticketLabel').textContent = 'tickets ' + (R.tickets?.length ?? 0) + '/' + TICKETS_MAX;
+  tks.innerHTML = !R.tickets?.length ? "<span class='meta'>none · the shop sells them; use one before your first pick</span>" : R.tickets.map((id, i) => "<button class='tkt' data-ticket='" + i + "' aria-pressed='" + (tk === id && R.tickets!.indexOf(id) === i) + "'" + (tkOpen ? '' : ' disabled')
     + " data-tip='" + ITEMS[id].text + "'>" + ITEMS[id].name + '</button>').join('');
   tks.querySelectorAll<HTMLButtonElement>('.tkt').forEach((b) => { b.onclick = () => { const id = R.tickets![+b.dataset.ticket!]; if (TICKET_MOD[id]) { tk = tk === id ? null : id; render(); } else spendTicket(id); }; });
   $('payNow').hidden = S.mode !== 'run' || S.over;
@@ -993,14 +994,16 @@ const ware = (id: ItemId, tag: string, foot: string, cls = '') => {
 // A ticket needs room in the stash, a module in the rack.
 const shelfFull = (id: ItemId) => ('ticket' in ITEMS[id] ? (R.tickets?.length ?? 0) >= TICKETS_MAX : rackFull(R, id));
 function deckTab() {
-  const d = R.deck ?? [];
-  if (!d.length) return "<p class='meta'>No deck yet: it comes with a run</p>";
-  const mod = (t: Token) => t.mods.map((m) => "<i class='dkmod m-" + m + "'>" + (m === 'dual' ? 'dual · ' + t.alt : m === 'sleep' ? 'sleeper +' + (t.pot ?? 0) : m === 'zip' ? 'compressed' : 'port') + '</i>').join('');
-  return "<p class='meta'>" + d.length + ' tokens · floor ' + deckFloor(COMPANIES[R.company]) + " · each matrix deals one token per cell; when the deck runs short, cells stay empty</p><div class='dklist'>"
-    + [...new Set(d.map((t) => t.code))].map((c) => { const all = d.filter((t) => t.code === c);
-      return "<div class='dkrow'><b class='dkcode'>" + c + "</b><span class='dkn'>×" + all.length + '</span>' + all.filter((t) => t.mods.length).map((t) => "<span class='dktok'>" + mod(t) + '</span>').join('') + '</div>'; }).join('')
-    + "</div><h3 class='catsec'>tickets</h3><p class='meta'>" + (R.tickets?.length ?? 0) + '/' + TICKETS_MAX + " held · sold in the shop, used before the first pick of a matrix</p><div class='wares'>"
-    + (R.tickets ?? []).map((id) => ware(id, 'div', 'held')).join('') + '</div>';
+  const d = R.deck ?? [], tickets = (Object.keys(ITEMS) as ItemId[]).filter((id) => 'ticket' in ITEMS[id]);
+  // Every token on its own: an upgraded one shows its mods the way its cell does (dashed: compressed, ring: port, second code, sleeper pot).
+  const tok = (t: Token) => "<span class='dkt" + t.mods.map((m) => ' m-' + m).join('') + "'" + (t.mods.length ? " data-tip='" + t.mods.map((m) => (m === 'zip' ? 'compressed' : m === 'dual' ? 'dual: ' + t.code + ' or ' + t.alt : m === 'sleep' ? 'sleeper: +' + (t.pot ?? 0) + ' data so far' : 'port')).join(' · ') + "'" : '') + '>'
+    + t.code + (t.mods.includes('dual') ? '<small>/' + t.alt + '</small>' : '') + (t.mods.includes('sleep') ? "<small class='dkpot'>+" + (t.pot ?? 0) + '</small>' : '') + '</span>';
+  const deck = !d.length ? "<p class='meta'>No deck yet: it comes with a run</p>"
+    : "<p class='meta'>" + d.length + ' tokens · floor ' + deckFloor(COMPANIES[R.company]) + " · each matrix deals one token per cell; when the deck runs short, cells stay empty</p><div class='dklist'>"
+      + [...new Set(d.map((t) => t.code))].map((c) => { const all = d.filter((t) => t.code === c);
+        return "<div class='dkrow'><div class='dktoks'>" + all.map(tok).join('') + "</div><span class='dkn'>" + all.length + '</span></div>'; }).join('') + '</div>';
+  return deck + "<h3 class='catsec'>tickets</h3><p class='meta'>" + tickets.length + ' tickets · on the shop shelf, kept in a stash of ' + TICKETS_MAX + ' (you hold ' + (R.tickets?.length ?? 0)
+    + "), used before the first pick of a matrix</p><div class='wares'>" + tickets.map((id) => { const n = R.tickets?.filter((x) => x === id).length ?? 0; return ware(id, 'div', n ? 'held ×' + n : money(ITEMS[id].price)); }).join('') + '</div>';
 }
 let catalogTab: 'daemons' | 'items' | 'deck' | 'payloads' | 'bonuses' | 'ice' = 'daemons';
 
@@ -1015,10 +1018,13 @@ function wireDev(ds: DaemonId[], its: ItemId[]) {
       refresh();
     };
   });
+  const tks = (Object.keys(ITEMS) as ItemId[]).filter((id) => 'ticket' in ITEMS[id]);
+  if (catalogTab === 'deck') $('modalBox').querySelectorAll<HTMLElement>('.wares .ware').forEach((b, i) => {
+    b.onclick = () => { if ((R.tickets ??= []).length < TICKETS_MAX) R.tickets.push(tks[i] as TicketId); refresh(); };
+  });
   if (catalogTab === 'items') $('modalBox').querySelectorAll<HTMLElement>('.wares .ware').forEach((b, i) => {
     const id = its[i];
     b.onclick = () => {
-      if ('ticket' in ITEMS[id]) { if ((R.tickets ??= []).length < TICKETS_MAX) R.tickets.push(id as TicketId); return refresh(); }
       R.items = R.items.includes(id) ? R.items.filter((x) => x !== id) : [...R.items.filter((x) => !olderVersions(id).includes(x) && !olderVersions(x).includes(id)), id];
       refresh();
     };
@@ -1091,7 +1097,7 @@ function showCatalog(back?: (() => void) | null) {
   const fams = [...new Set(Object.values(DAEMONS).map((d) => d.family))], rank = ['common', 'rare', 'legendary'];
   const ds = (Object.keys(DAEMONS) as DaemonId[]).sort((a, b) => fams.indexOf(DAEMONS[a].family) - fams.indexOf(DAEMONS[b].family)
     || rank.indexOf(rarityOf(a)) - rank.indexOf(rarityOf(b)));
-  const its = (Object.keys(ITEMS) as ItemId[]).filter((id) => R.mode || !isServer(id));
+  const its = (Object.keys(ITEMS) as ItemId[]).filter((id) => (R.mode || !isServer(id)) && !('ticket' in ITEMS[id])); // tickets live on the deck tab
   const dev = import.meta.env.DEV; // dev server only: the catalog doubles as a cheat panel
   const tag = dev ? 'button' : 'div';
   const tab = (t: typeof catalogTab) => "<button class='btn' id='tab-" + t + "' aria-pressed='" + (catalogTab === t) + "'>" + t + '</button>';
