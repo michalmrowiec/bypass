@@ -42,13 +42,13 @@ To rdzeń runu w obu trybach: Contract i Rootkit. Daily, trening i sprint zostaj
 
 ## Talia
 - **Żeton** = kod + lista ulepszeń (+ pula Uśpionego).
-- **Talia na start** **[moje]**: po równo z każdego kodu firmy, razem około największej planszy firmy +10%. Kestrel ma 49 pól, więc 60 żetonów (po 12). Meridian ma 64 pola, więc 70 (po 14).
+- **Talia na start** **[moje]**: z każdego kodu firmy ⌈największa plansza / 5⌉ + 2 żetonów. Kestrel ma 49 pól, więc 60 (po 12). Meridian ma 64 pola, więc 75 (po 15).
 - **Losowanie:** każda matryca bierze bez zwracania tyle żetonów, ile ma pól.
   - Snapshot powtarza ten sam układ.
   - Burner SIM losuje od nowa, więc ma szansę dobrać ulepszone żetony.
 - **Talia mniejsza niż plansza:** brakujące pola są puste, tak jak pola poza kształtem (`mask`). To decyzja gracza: chudsza talia oznacza, że ulepszenia trafiają się częściej, ale na dużych planszach są dziury.
 - **Dolna granica** **[moje]**: 80% największej planszy firmy (Kestrel 40, Meridian 52). Poniżej niej niszczenie jest zablokowane, żeby generator zawsze miał miejsce na trasę.
-- **Podgląd talii** **[moje]**: przycisk przy racku. Otwiera siatkę żetonów pogrupowanych po kodach, z widocznymi ulepszeniami.
+- **Podgląd talii** (gracz): nowa zakładka „deck” w katalogu. Pokazuje żetony pogrupowane po kodach, ulepszone żetony z ich ulepszeniami i trzymane bileciki.
 
 ## Ulepszenia w wersji 1 (widać je na polach)
 - **Skompresowany:** pick wpisuje kod do bufora, ale bufor rośnie o 1 slot, więc żeton nie zabiera miejsca.
@@ -97,4 +97,4 @@ Pola z itemów i ICE działają jak dziś:
 - wygląd ulepszonych pól (makieta z prawdziwego CSS przed kodem);
 - ikony i nazwy bilecików;
 - jak często bilecik trafia na półkę;
-- układ podglądu talii.
+- układ zakładki „deck”.
