@@ -1,8 +1,9 @@
 import { contains, fits, halfOf, newRun, partner, pick, stageSeed, WILD, type Run } from './game';
-import { beltSrc, BLOCK, CODES, coinSort, generate, hashStr, rng, colsOf, rowsOf, SIZES, type Puzzle, type Size } from './generator';
+import { beltSrc, BLOCK, cellsOf, CODES, coinSort, generate, hashStr, rng, colsOf, rowsOf, SIZES, type Puzzle, type Size } from './generator';
 import { canComplete } from './solver';
 import type { SudoRun } from './sudo';
 import { keptOf, type Kept, type Service, type SvcState } from './service';
+import { drawHand, mapTokens, newDeck, PORT_PAIRS_MAX, type TicketId, type Token } from './deck';
 
 // Roguelike mode: a run breaches one company, a chain of sections (rooms); each plays a few matrices and must reach its data quota by then.
 export const RUN_POOL = [...CODES];
@@ -292,6 +293,8 @@ export function sectionMatrix(section: number, items: ItemId[] = [], company = 0
 export interface RunState {
   seed: number;
   mode?: 'rootkit'; // missing = Contract
+  deck?: Token[]; // the run's code tokens; missing only in saves from before the deck (withDeck adds it)
+  tickets?: TicketId[];
   endless?: boolean; // won, and goes on past the last iteration until a room fails
   service?: Service; // Rootkit: the program on the server
   svcKept?: Kept; // Rootkit: its safes, until the room ends
@@ -363,6 +366,7 @@ export function newRunState(seed: number, company = 0, entry?: string, mode?: 'r
   const e = entryOf({ company, entry }), items: ItemId[] = [...(mode ? ['server1' as const] : []), ...(e.startItems ?? [])];
   return {
     seed, company, entry: e.id, items, restarts: restartsFor({ items }), payLevels: { ...e.payLevels }, loop: 0, patches: [], matrix: 0, section: 0, data: 0, scores: rooms.map(() => []), credits: 0, earned: [], daemons: [], stacks: {}, rack: rackBase({ mode }), shelf: [], rerolls: 0, bonusHits: [],
+    deck: newDeck(COMPANIES[company]), tickets: [],
     ice: ice[Math.floor(rng(hashStr(seed + '/ice'))() * ice.length)],
     ...(mode && { mode, service: { stacks: [], links: [] } }),
   };
@@ -1491,13 +1495,32 @@ export function dealRunMatrix(seed: number, s: RunState): Puzzle {
     const row = r() < 0.5;
     size = { ...size, block: row ? ['row', 1 + Math.floor(r() * (rowsOf(size) - 1))] : ['col', Math.floor(r() * colsOf(size))] };
   }
+  // The deck: the hand's codes fill the board; its port tokens add pairs where ports can go.
+  const deck = s.deck, hand = deck ? drawHand(seed, deck, cellsOf(size)) : [];
+  const portToks = deck && !rules.some((id) => NO_PORT_ICE.includes(id)) ? hand.filter((i) => deck[i].mods.includes('port')).slice(0, Math.max(0, PORT_PAIRS_MAX - (size.ports ?? 0))) : [];
+  if (deck) size = { ...size, bag: hand.map((i) => deck[i].code) };
+  if (deck && portToks.length) size = { ...size, ports: (size.ports ?? 0) + portToks.length, solo: size.ports ? size.solo : true, portCodes: portToks.map((i) => deck[i].code) };
   const deal = (sd: number) => (rules.includes('deadcells') ? killCells(sd, generate(sd, size)) : generate(sd, size));
   let p = deal(seed);
   // Blackout: redeal until every top-row start can still upload some target.
   if (rules.includes('blackout')) {
     for (let k = 1; k < 50 && !p.grid[0].every((_, c) => (!!p.half && c >= p.half) || startsWell(p, c, size.burn)); k++) p = deal(hashStr(seed + '/' + k));
   }
-  return rules.includes('conveyor') ? addBelt(seed, p) : p;
+  if (rules.includes('conveyor')) p = addBelt(seed, p);
+  if (deck) {
+    p.tok = mapTokens(p, hand, deck, portToks);
+    // A belt row moves its codes, so its cells carry no tokens.
+    if (p.belt) for (const k of Object.keys(p.tok)) if (+k.split(',')[0] === p.belt.row) delete p.tok[k];
+  }
+  return p;
+}
+
+// A save from before the deck gets a fresh one (its current matrix then restarts, since the deal changes).
+export function withDeck(s: RunState): boolean {
+  if (s.deck) return false;
+  s.deck = newDeck(COMPANIES[s.company]);
+  s.tickets = [];
+  return true;
 }
 
 // Belt helpers live with the Puzzle type, so the solver can read a moving belt too.

@@ -38,6 +38,7 @@ export interface Puzzle {
   ports?: [[number, number], [number, number]][]; // port pairs, first in the left matrix, partner in the right one
   mask?: string[]; // a shaped board: '#' cells are not there at all, unlike ICE ## cells
   alt?: Record<string, string>; // Dual cells: 'r,c' -> a second code a pick may take instead
+  tok?: Record<string, number>; // run boards: 'r,c' -> the deck token on that cell
 }
 
 export function hashStr(s: string): number {

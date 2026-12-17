@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { deckFloor, drawHand, newDeck } from './deck';
 import { BLOCK, generate, hashStr } from './generator';
 import { newRun } from './game';
-import { COMPANIES, sectionMatrix } from './roguelike';
+import { COMPANIES, dealRunMatrix, newRunState, sectionMatrix, withDeck, type RunState } from './roguelike';
 import { canComplete } from './solver';
 
 describe('deck model', () => {
@@ -67,5 +67,46 @@ describe('generator with a bag of codes', () => {
 
   it('without a bag the deal is the same as before', () => {
     expect([9, 3, 17].map((s) => hashStr(JSON.stringify(generate(s, kest))))).toEqual([3059501283, 121005625, 1004882765]);
+  });
+});
+
+describe('run deals from the deck', () => {
+  it('a run starts with the company deck and no tickets', () => {
+    const s = newRunState(1);
+    expect([s.deck!.length, s.tickets]).toEqual([60, []]);
+  });
+
+  it('every non-hole cell of a run deal carries a token of its own code', () => {
+    for (let sd = 1; sd <= 10; sd++) {
+      const s = { ...newRunState(2), section: 2 }, p = dealRunMatrix(sd, s);
+      for (const [k, i] of Object.entries(p.tok!)) { const [r, c] = k.split(',').map(Number); expect(s.deck![i].code).toBe(p.grid[r][c]); }
+      expect(Object.keys(p.tok!).length).toBe(p.grid.flat().filter((v) => v !== BLOCK).length);
+      expect(new Set(Object.values(p.tok!)).size).toBe(Object.keys(p.tok!).length);
+    }
+  });
+
+  it('a port token sits on a port end, a Dual token keeps its second code', () => {
+    const s = { ...newRunState(4), section: 1 };
+    s.deck = s.deck!.map((t) => ({ ...t, mods: [...t.mods] }));
+    for (const t of s.deck) if (t.code === s.deck[0].code) { t.mods.push('port'); }
+    s.deck[1].mods = ['dual']; s.deck[1].alt = s.deck.find((t) => t.code !== s.deck![1].code)!.code;
+    const p = dealRunMatrix(3, s);
+    expect(p.ports!.length).toBeGreaterThan(0);
+    const [[r, c]] = p.ports!.at(-1)!;
+    expect(s.deck[p.tok![r + ',' + c]].mods).toContain('port');
+    for (const [k, i] of Object.entries(p.tok!)) if (s.deck[i].mods.includes('dual') && !p.ports!.some((pr) => pr.some(([y, x]) => y + ',' + x === k))) expect(p.alt![k]).toBe(s.deck[i].alt);
+  });
+
+  it('a port token is an ordinary token where ports cannot go', () => {
+    const s: RunState = { ...newRunState(3), section: 2, patches: [{ ice: 'firewall', room: 2, loop: 0 }] };
+    s.deck = s.deck!.map((t) => ({ ...t, mods: ['port'] }));
+    for (let sd = 1; sd <= 10; sd++) expect(dealRunMatrix(sd, s).ports ?? []).toEqual([]);
+  });
+
+  it('an old save gets a fresh deck and says so; a new one is left alone', () => {
+    const old = { ...newRunState(5) } as RunState;
+    delete old.deck; delete (old as Partial<RunState>).tickets;
+    expect([withDeck(old), old.deck!.length, old.tickets]).toEqual([true, 60, []]);
+    expect(withDeck(old)).toBe(false);
   });
 });

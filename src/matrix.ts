@@ -140,7 +140,7 @@ export function dealBoard(seed: number, s: RunState): Board {
   // The Repeater reads only path cells, which the Wildcard never takes, so it can go first and keep $ cells off it.
   const rep = has('repeater') ? plantRepeat(seed, puzzle) : undefined;
   const cells = placeCells(seed, puzzle, s.items, rep);
-  if (cells.wild) puzzle.grid[cells.wild[0]][cells.wild[1]] = WILD;
+  if (cells.wild) { puzzle.grid[cells.wild[0]][cells.wild[1]] = WILD; delete puzzle.tok?.[cells.wild.join(',')]; }
   if (cells.wild && puzzle.belt?.row === cells.wild[0]) puzzle.belt.base[cells.wild[1]] = WILD;
   if (has('glob')) globTarget(seed, puzzle.targets);
   const m: ItemState = {
