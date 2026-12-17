@@ -3,7 +3,7 @@ import { beltSrc, BLOCK, cellsOf, CODES, coinSort, generate, hashStr, rng, colsO
 import { canComplete } from './solver';
 import type { SudoRun } from './sudo';
 import { keptOf, type Kept, type Service, type SvcState } from './service';
-import { drawHand, mapTokens, newDeck, PORT_PAIRS_MAX, type TicketId, type Token } from './deck';
+import { drawHand, mapTokens, newDeck, PORT_PAIRS_MAX, SLEEP_DATA, type TicketId, type Token } from './deck';
 
 // Roguelike mode: a run breaches one company, a chain of sections (rooms); each plays a few matrices and must reach its data quota by then.
 export const RUN_POOL = [...CODES];
@@ -485,6 +485,7 @@ export interface MatrixCtx {
   buf: string[]; path: [number, number][]; targets: string[][]; l: number; n: number; worth?: number[]; nodes?: Cell[]; jumps?: number[];
   par?: number; // length of the planted route (Surgical bonus)
   ports?: Puzzle['ports']; // port board pairs, for move lengths
+  tok?: Puzzle['tok']; // deck tokens on the cells
   mask?: Puzzle['mask']; // board shape, for its corners
   grid?: string[][]; // for the ICE ## cells, which Solder counts as picked
   stay?: number[]; // port picks that did not jump
@@ -808,7 +809,7 @@ export function restartMatrix(s: RunState): void {
 // gear: shop items that added something to this matrix, like daemons in fired.
 // pay: the payload this matrix scores, its level and what that level adds.
 // ups: the daemon whose breaking streak the UPS charge saves in this matrix.
-export interface Score { base: number; flat: number; boost: number; mult: number; total: number; fired: [DaemonId, Effect][]; gear: [ItemId, Effect][]; ice: [IceId, Effect][]; charge?: boolean; svc?: Effect; pay?: [PayloadId, number, Effect]; ups?: DaemonId; held?: DaemonId[] }
+export interface Score { base: number; flat: number; boost: number; mult: number; total: number; fired: [DaemonId, Effect][]; gear: [ItemId, Effect][]; ice: [IceId, Effect][]; charge?: boolean; svc?: Effect; deck?: Effect; pay?: [PayloadId, number, Effect]; ups?: DaemonId; held?: DaemonId[] }
 
 // UPS: its one charge saves the first breaking streak, in daemon order; that streak keeps its stacks and does not grow.
 const upsSave = (s: RunState, f: Facts, disconnected: boolean, live?: boolean): DaemonId | undefined => !s.items.includes('ups') || s.upsUsed ? undefined
@@ -865,6 +866,8 @@ export function scoreMatrix(ctx: MatrixCtx, s: RunState): Score {
     sc.mult *= e.mult ?? 1;
     sc.fired.push([id, e]);
   }
+  const sleep = sleepersPaid(ctx, s).reduce((a, i) => a + (s.deck![i].pot ?? 0) + SLEEP_DATA * ctx.path.length, 0);
+  if (sleep) { sc.deck = { flat: sleep }; sc.flat += sleep; }
   if (ctx.svc && (ctx.svc.data || ctx.svc.boost)) {
     sc.svc = { flat: ctx.svc.data, boost: ctx.svc.boost };
     sc.flat += ctx.svc.data;
@@ -896,6 +899,9 @@ export function daemonsAfterMatrix(ctx: MatrixCtx, s: RunState, disconnected: bo
   s.lastStart = f.start;
 }
 
+// Deck indices of the sleeper tokens on the route.
+const sleepersPaid = (ctx: MatrixCtx, s: RunState) => ctx.path.map(([r, c]) => ctx.tok?.[r + ',' + c]).filter((i): i is number => i !== undefined && !!s.deck?.[i]?.mods.includes('sleep'));
+
 // Ends a matrix: scores it, applies after-matrix daemons and banks it; s.earned then lists its credits.
 // met: the bonus objective held; its reward waits for claimReward.
 export function finishMatrix(s: RunState, ctx: MatrixCtx, disconnected: boolean) {
@@ -904,6 +910,9 @@ export function finishMatrix(s: RunState, ctx: MatrixCtx, disconnected: boolean)
   const score = scoreMatrix(ctx, s);
   daemonsAfterMatrix(ctx, s, disconnected);
   if (ctx.svc && s.service) s.svcKept = keptOf(s.service, ctx.svc);
+  // Sleepers: the ones on the route of a matrix with an upload were paid and start over, the rest grow.
+  const paid = facts(ctx).done.length ? sleepersPaid(ctx, s) : [];
+  s.deck?.forEach((t, i) => { if (t.mods.includes('sleep')) t.pot = paid.includes(i) ? 0 : (t.pot ?? 0) + SLEEP_DATA * ctx.path.length; });
   if (ctx.svc?.cash) earn(s, 'service', ctx.svc.cash);
   const met = !!ctx.bounty && bountyMet(ctx.bounty, ctx);
   if (facts(ctx).all) { earn(s, 'every target uploaded', FULL_CREDIT); s.roomFull = true; }

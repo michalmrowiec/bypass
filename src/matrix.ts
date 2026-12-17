@@ -2,6 +2,7 @@
 import { altOf, burning, contains, halfOf, inLane, isLegal, newRun, partner, pick, portBack, WILD, type Run } from './game';
 import { canComplete } from './solver';
 import { BLOCK, type Puzzle } from './generator';
+import { SLEEP_DATA, type Token } from './deck';
 import { fire, newSvcState, type Ev, type Service, type SvcState } from './service';
 import {
   beltRow, beltSrc, bountyFor, bountyHere, burnOf, cutMarks, DATA_BY_LEN, dealRunMatrix, edgesOf, globTarget, isCorner, fitPaint, placeCells, plantRepeat, played, rewardsFor, roomIce, sections, serverCap, sideDoor, trapCell, touches, isPacked, PACKERS,
@@ -26,9 +27,9 @@ export interface ItemState {
 export const emptyItems = (): ItemState => ({ worth: [], cuts: [], wild: false, split: false, jump: false, loop: false, mux: false, shift: false, jumps: [], tools: false, rewind: false, rewards: [] });
 
 // What the run brings into the matrix; other modes pass EMPTY_CTX.
-export interface Ctx { items: ItemId[]; daemons: DaemonId[]; ice: IceId[]; lastStart?: number; paint?: Record<string, number>; svc?: { service: Service; cap: number; last?: boolean } }
+export interface Ctx { deck?: Token[]; items: ItemId[]; daemons: DaemonId[]; ice: IceId[]; lastStart?: number; paint?: Record<string, number>; svc?: { service: Service; cap: number; last?: boolean } }
 export const EMPTY_CTX: Ctx = { items: [], daemons: [], ice: [] };
-export const ctxOf = (s: RunState): Ctx => ({ items: s.items, daemons: s.daemons, ice: roomIce(s), lastStart: s.lastStart, paint: s.paint, svc: s.service && { service: s.service, cap: serverCap(s.items), last: played(s) + 1 >= sections(s)[s.section].matrices } });
+export const ctxOf = (s: RunState): Ctx => ({ deck: s.deck, items: s.items, daemons: s.daemons, ice: roomIce(s), lastStart: s.lastStart, paint: s.paint, svc: s.service && { service: s.service, cap: serverCap(s.items), last: played(s) + 1 >= sections(s)[s.section].matrices } });
 
 export interface Board { puzzle: Puzzle; run: Run; m: ItemState; armed: Tool | null; ctx: Ctx; over: boolean }
 
@@ -81,9 +82,10 @@ export function canPick(b: Board, r: number, c: number): boolean {
   }
 }
 
-export interface CellView { code: string; alt?: string; hidden: boolean; cls: string[]; tags: ('node' | 'trap' | 'rep' | 'cash' | 'jr' | 'jd' | 'pk' | 'pk2')[]; burnLeft?: number; paint?: number }
+export interface CellView { code: string; alt?: string; hidden: boolean; cls: string[]; tags: ('node' | 'trap' | 'rep' | 'cash' | 'jr' | 'jd' | 'pk' | 'pk2' | 'zip' | 'sleep')[]; burnLeft?: number; paint?: number; pot?: number }
 
 // What a cell shows; `cls` are the cell's CSS classes, except 'ok' (pickable), which the UI adds.
+export const tokenAt = (b: Board, r: number, c: number): Token | undefined => { const i = b.puzzle.tok?.[r + ',' + c]; return i === undefined ? undefined : b.ctx.deck?.[i]; };
 export function cellView(b: Board, r: number, c: number): CellView {
   const { grid, path } = b.puzzle;
   const code = grid[r][c];
@@ -128,7 +130,12 @@ export function cellView(b: Board, r: number, c: number): CellView {
   if (b.puzzle.belt?.row === r && code !== BLOCK) cls.push('belt', 'memo');
   const alt = hidden || b.puzzle.belt?.row === r ? undefined : altOf(b.puzzle, r, c);
   if (alt) cls.push('dual');
-  return { code, alt, hidden, cls, tags, burnLeft, paint };
+  // Deck tokens: compressed, and a sleeper's pot as it would pay now.
+  const tk = tokenAt(b, r, c);
+  if (tk?.mods.includes('zip')) tags.push('zip');
+  const pot = tk?.mods.includes('sleep') ? (tk.pot ?? 0) + SLEEP_DATA * b.run.path.length : undefined;
+  if (pot !== undefined) tags.push('sleep');
+  return { code, alt, hidden, cls, tags, burnLeft, paint, pot };
 }
 
 export function dealBoard(seed: number, s: RunState): Board {
@@ -191,6 +198,7 @@ export function applyPick(b: Board, r: number, c: number, alt = false): PickResu
   if (tool && tool !== 'shift') m.tools = true; // Bitshift acts on targets, never on a pick
   if (tool === 'wild') {
     puzzle.grid[r][c] = WILD;
+    delete puzzle.tok?.[r + ',' + c];
     if (puzzle.belt?.row === r) puzzle.belt.base[beltSrc(puzzle.belt.base, c, run.path.length)] = WILD;
     m.wild = false;
     return 'placed';
@@ -200,6 +208,7 @@ export function applyPick(b: Board, r: number, c: number, alt = false): PickResu
   m.back = { axis: run.axis, idx: run.idx, free: run.free, half: run.half }; // before Mux widens the lane, so Rewind does not hand it back
   if (tool === 'mux') { run.free = standAt(b); m.mux = false; }
   pick(run, puzzle, r, c, back, alt);
+  if (tokenAt(b, r, c)?.mods.includes('zip')) puzzle.l++; // compressed: the code goes in, the buffer grows with it
   if (back) m.stay = [...(m.stay ?? []), run.path.length - 1];
   if (same(m.rep, r, c) && run.buffer.length < puzzle.l) run.buffer.push(run.buffer.at(-1)!);
   if (door) sideDoor(run, r, c, puzzle);

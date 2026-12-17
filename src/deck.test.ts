@@ -3,7 +3,8 @@ import { describe, expect, it } from 'vitest';
 import { deckFloor, drawHand, newDeck } from './deck';
 import { BLOCK, generate, hashStr } from './generator';
 import { newRun } from './game';
-import { COMPANIES, dealRunMatrix, newRunState, sectionMatrix, withDeck, type RunState } from './roguelike';
+import { COMPANIES, dealRunMatrix, finishMatrix, newRunState, scoreMatrix, sectionMatrix, withDeck, type MatrixCtx, type RunState } from './roguelike';
+import { applyPick, cellView, dealBoard, type Board } from './matrix';
 import { canComplete } from './solver';
 
 describe('deck model', () => {
@@ -108,5 +109,39 @@ describe('run deals from the deck', () => {
     delete old.deck; delete (old as Partial<RunState>).tickets;
     expect([withDeck(old), old.deck!.length, old.tickets]).toEqual([true, 60, []]);
     expect(withDeck(old)).toBe(false);
+  });
+});
+
+describe('upgraded tokens on the board', () => {
+  const ctxOf = (b: Board): MatrixCtx => ({ buf: b.run.buffer, path: b.run.path, targets: b.puzzle.targets, l: b.puzzle.l, n: b.puzzle.grid.length, worth: b.m.worth, tok: b.puzzle.tok });
+  const setup = (seed = 1) => { const s = newRunState(seed), b = dealBoard(seed, s); return { s, b, tokAt: ([r, c]: [number, number]) => b.puzzle.tok![r + ',' + c] }; };
+  const playRoute = (b: Board) => { for (const [r, c] of b.puzzle.path!) applyPick(b, r, c); };
+
+  it('a compressed pick does not use a buffer slot', () => {
+    const { s, b, tokAt } = setup(), [first] = b.puzzle.path!, l = b.puzzle.l;
+    s.deck![tokAt(first)].mods.push('zip');
+    expect(cellView(b, ...first).tags).toContain('zip');
+    applyPick(b, ...first);
+    expect([b.puzzle.l, b.run.buffer.length]).toEqual([l + 1, 1]);
+  });
+
+  it('a sleeper on the route pays its pot plus 2 per pick, then empties', () => {
+    const { s, b, tokAt } = setup(2), cell = b.puzzle.path![1], i = tokAt(cell);
+    Object.assign(s.deck![i], { mods: ['sleep'], pot: 10 });
+    expect(cellView(b, ...cell).pot).toBe(10);
+    playRoute(b);
+    const n = b.run.path.length;
+    expect(scoreMatrix(ctxOf(b), s).deck).toEqual({ flat: 10 + 2 * n });
+    finishMatrix(s, ctxOf(b), false);
+    expect(s.deck![i].pot).toBe(0);
+  });
+
+  it('a sleeper left alone grows 2 per pick', () => {
+    const { s, b } = setup(3), onBoard = new Set(Object.values(b.puzzle.tok!));
+    const i = s.deck!.findIndex((_, k) => !onBoard.has(k));
+    s.deck![i].mods.push('sleep');
+    playRoute(b);
+    finishMatrix(s, ctxOf(b), false);
+    expect(s.deck![i].pot).toBe(2 * b.run.path.length);
   });
 });

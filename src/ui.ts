@@ -263,7 +263,7 @@ const rowName = (r: number) => (S.mode === 'run' && COMPANIES[R.company].rowLabe
 const colName = (c: number) => (S.mode === 'run' && COMPANIES[R.company].colLabel?.(c)) || '+' + c;
 
 let beltSeen = 0;
-const TAG = { jr: "<i class='jt jr'></i>", jd: "<i class='jt jd'></i>", pk: "<i class='pk'></i>", pk2: "<i class='pk pk2'></i>", get node() { return "<i class='ntag'>+" + nodeData(R.items) + DI + '</i>'; }, trap: "<i class='ntag ttag'>×.5</i>", rep: "<i class='ntag rtag'>×2</i>", cash: "<i class='ntag ctag'>+$1</i>" };
+const TAG = { zip: "<i class='ztag'></i>", sleep: '', jr: "<i class='jt jr'></i>", jd: "<i class='jt jd'></i>", pk: "<i class='pk'></i>", pk2: "<i class='pk pk2'></i>", get node() { return "<i class='ntag'>+" + nodeData(R.items) + DI + '</i>'; }, trap: "<i class='ntag ttag'>×.5</i>", rep: "<i class='ntag rtag'>×2</i>", cash: "<i class='ntag ctag'>+$1</i>" };
 
 // Installed daemons per family (lowercase), most first.
 const famCounts = (ids: DaemonId[]): [string, number][] => {
@@ -333,6 +333,7 @@ function render() {
     if (moved && v.cls.includes('belt')) b.classList.add('shift');
     for (const t of v.tags) b.insertAdjacentHTML('beforeend', TAG[t]);
     if (v.paint) b.insertAdjacentHTML('beforeend', "<i class='gtag'>+" + v.paint + '</i>');
+    if (v.pot !== undefined) b.insertAdjacentHTML('beforeend', "<i class='stag'>+" + v.pot + '</i>');
     const port = portNo(r, c);
     if (port) {
       b.insertAdjacentHTML('beforeend', "<i class='pframe'></i><i class='pring'></i><i class='ptag'>" + portTag(port) + '</i>');
@@ -547,7 +548,7 @@ function render() {
 
 // disconnecting: count the service's Disconnect programs in as well.
 const runCtx = (disconnecting = false): MatrixCtx =>
-  ({ svc: M.svc && svcAtEnd(B(), disconnecting), buf: S.run.buffer, path: S.run.path, targets: S.puzzle.targets, l: S.puzzle.l, n: S.puzzle.grid.length, ports: S.puzzle.ports, mask: S.puzzle.mask, grid: S.puzzle.grid, stay: M.stay, worth: M.worth, nodes: M.nodes, cash: M.cash, trap: M.trap, jumps: M.jumps,
+  ({ svc: M.svc && svcAtEnd(B(), disconnecting), buf: S.run.buffer, path: S.run.path, targets: S.puzzle.targets, l: S.puzzle.l, n: S.puzzle.grid.length, ports: S.puzzle.ports, tok: S.puzzle.tok, mask: S.puzzle.mask, grid: S.puzzle.grid, stay: M.stay, worth: M.worth, nodes: M.nodes, cash: M.cash, trap: M.trap, jumps: M.jumps,
     par: S.puzzle.path?.length, tools: M.tools, bounty: M.bounty, charge: M.charge, live: !S.over });
 
 // Data shows the live total with the current matrix's score; once the matrix is over it is banked in R.data.
