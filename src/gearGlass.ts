@@ -535,7 +535,7 @@ function ticket(word) {
   const sh = '<path d="M34 22h82v13a5 5 0 0 0 0 10v17H34V45a5 5 0 0 0 0-10z"/>';
   const s = withFill(sh, 'fill="url(#pd-dark)" stroke="#3dd9ff" stroke-opacity=".55" stroke-width=".7"') +
     '<path d="M98 23v38" stroke="#3dd9ff" stroke-opacity=".6" stroke-dasharray="2 3"/><rect x="99" y="23" width="16" height="38" fill="#3dd9ff" fill-opacity=".12"/>' +
-    `<text class="engr" x="66" y="45" font-size="8" text-anchor="middle" fill="#e8f6ff">${word}</text><circle cx="107" cy="42" r="2.2" fill="#3dd9ff" filter="url(#pd-glow)"/>`;
+    `<text x="66" y="45" font-size="8" font-weight="700" letter-spacing=".08em" text-anchor="middle" fill="#dff6ff">${word}</text><circle cx="107" cy="42" r="2.2" fill="#3dd9ff" filter="url(#pd-glow)"/>`;
   return [sh, s];
 }
 function snapshot() {

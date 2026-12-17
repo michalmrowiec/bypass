@@ -4,6 +4,7 @@ import {
   stageSeed, targetProgress, WILD, fits, inLane, nextLane, burning, pairOf, partner, altOf,
 } from './game';
 import { gear, DATA_PATHS } from './gear';
+import { deckFloor, TICKET_MOD, TICKETS_MAX, useTicket, type TicketId, type Token } from './deck';
 import { hacker, logo } from './logos';
 import { commsHtml, hideSudo, ICE_GIST, say, setSudo, sudoSave, type SudoId } from './sudo';
 import {
@@ -50,7 +51,7 @@ let R: RunState = newRunState(0);
 let offer: DaemonId[] = [];
 let endWhy = ''; // why a run matrix ended on its own
 // Run save: R at the last checkpoint, the screen to reopen, and the current matrix's actions, replayed on the same deal.
-type Act = { r: number; c: number; t?: Tool; a?: 1 } | { s: number; at?: number } | { b: number } | { d: 1 } | { w: 1 } | { x: 1 } | { m: 'pool' | 'idle' };
+type Act = { r: number; c: number; t?: Tool; a?: 1 } | { s: number; at?: number } | { b: number } | { d: 1 } | { w: 1 } | { x: 1 } | { m: 'pool' | 'idle' } | { k: TicketId; at?: [number, number] };
 type RunScreen = 'service' | 'intro' | 'matrix' | 'patch' | 'offer' | 'shop';
 interface SavedRun { v: number; R: RunState; screen: RunScreen; patch?: Patch; log: Act[] }
 const RUN_V = 2; // bump when RunState changes shape; older saves are dropped
@@ -72,6 +73,7 @@ let dragged = -1;
 const openDaemons = new Set<DaemonId>(); // catalog cards the player clicked open
 // One rack unit per item family: a v2.0 replaces its v1.0.
 let armed: Tool | null = null; // deck tool picked for use before the first move
+let tk: TicketId | null = null; // an upgrade ticket waiting for its cell
 // Targets already shown as uploaded, so the upload effect plays only once.
 const doneSeen = new Set<number>();
 // Cell under the mouse or keyboard focus, for the crosshair highlight.
@@ -346,7 +348,15 @@ function render() {
       b.onmouseleave = b.onblur = () => lit(false);
     }
     if (v.burnLeft !== undefined) b.insertAdjacentHTML('beforeend', "<i class='btag'>" + (v.burnLeft === Infinity ? '∞' : v.burnLeft) + '</i>');
-    if (!S.dealing && !offer.length && canPick(bd, r, c)) {
+    const tkMod = tk && TICKET_MOD[tk], ti = S.puzzle.tok?.[r + ',' + c];
+    if (tkMod) {
+      // An armed upgrade ticket: every cell with a token that lacks the mod takes it.
+      if (ti !== undefined && !R.deck![ti].mods.includes(tkMod)) {
+        b.classList.add('ok', 'tkok');
+        b.setAttribute('aria-label', ITEMS[tk!].name + ' ticket on ' + v.code + ' at row ' + (r + 1) + ', column ' + (c + 1));
+        b.onclick = () => spendTicket(tk!, [r, c]);
+      } else b.setAttribute('aria-disabled', 'true');
+    } else if (!S.dealing && !offer.length && canPick(bd, r, c)) {
       b.classList.add('ok');
       b.setAttribute('aria-label', 'Pick ' + (v.hidden ? 'an encrypted code' : v.code + (v.alt ? ' or ' + v.alt : '')) + (v.tags.includes('trap') ? ' (honeypot)' : '') + (port ? ' (port ' + portTag(port) + ')' : '') + ' at row ' + (r + 1) + ' column ' + (c + 1));
       // An armed Wildcard only places **, so no code to choose.
@@ -411,6 +421,13 @@ function render() {
   // l already lacks the slots Throttle takes; in a run the payload the buffer makes right now follows.
   const pay = S.mode === 'run' && !S.over ? payloadFor(runCtx()) : undefined;
   $('bufferLabel').textContent = 'buffer ' + buffer.length + '/' + l;
+  // Deck tickets: usable before the first pick; an upgrade waits for a cell, clone and shred mark a slot at once.
+  const tks = $('tickets'), tkOpen = S.mode === 'run' && !S.over && !S.dealing && !S.run.path.length;
+  if (!tkOpen) tk = null;
+  tks.hidden = S.mode !== 'run' || !R.tickets?.length;
+  tks.innerHTML = (R.tickets ?? []).map((id, i) => "<button class='tkt' data-ticket='" + i + "' aria-pressed='" + (tk === id && R.tickets!.indexOf(id) === i) + "'" + (tkOpen ? '' : ' disabled')
+    + " data-tip='" + ITEMS[id].text + "'>" + ITEMS[id].name + '</button>').join('');
+  tks.querySelectorAll<HTMLButtonElement>('.tkt').forEach((b) => { b.onclick = () => { const id = R.tickets![+b.dataset.ticket!]; if (TICKET_MOD[id]) { tk = tk === id ? null : id; render(); } else spendTicket(id); }; });
   $('payNow').hidden = S.mode !== 'run' || S.over;
   $('payNow').innerHTML = pay ? 'payload ' + payName(pay, payLevel(R, pay)) + ' ' + fmtEffect(payEffect(pay, payLevel(R, pay)))
     : "<span class='meta'>payload · upload a target to make one</span>";
@@ -442,6 +459,8 @@ function render() {
     if (s.classList.contains('extra')) s.dataset.tip = 'Extra slot from your rack';
     if (s.classList.contains('spare')) s.dataset.tip = 'Backup: leave this slot empty to grow the stack; any other ending halves it';
     if (i === M.kept) s.dataset.tip = 'Kept by Rewind: the buffer gained a slot for it';
+    const mk = M.slots?.find((x) => x.i === i);
+    if (mk) { s.classList.add(mk.t === 't_clone' ? 'tclone' : 'tshred'); s.dataset.tip = (mk.t === 't_clone' ? 'Clone' : 'Shred') + ': after an upload, the code picked into this slot ' + (mk.t === 't_clone' ? 'gets a copy in your deck' : 'leaves your deck'); }
     s.textContent = buffer[i] ?? '';
     if (inflight.has(i)) s.classList.add('wait');
     const ghost = buffer[i] === undefined ? pl.codes[i - buffer.length] : undefined;
@@ -966,11 +985,24 @@ const daemonText = (id: DaemonId) => {
 // Shop item drawn as its own piece of hardware: a button on the shelf, a plain tile in the catalog.
 const ware = (id: ItemId, tag: string, foot: string, cls = '') => {
   const it = ITEMS[id];
-  return '<' + tag + " class='ware hw" + cls + "'><span class='stage'>" + gear(id) + '</span><b>' + it.name + (verOf(id) && ' <small>v' + verOf(id) + '</small>') + '</b><small>' + it.kind + " · <span class='" + (unitsOf(id) > 1 ? 'big' : '') + "'>" + unitsOf(id) + 'U</span>'
+  return '<' + tag + " class='ware hw" + cls + "'><span class='stage'>" + gear(id) + '</span><b>' + it.name + (verOf(id) && ' <small>v' + verOf(id) + '</small>') + '</b><small>' + it.kind + ('ticket' in it ? ' · stash' : " · <span class='" + (unitsOf(id) > 1 ? 'big' : '') + "'>" + unitsOf(id) + 'U</span>')
     + '</small><p>' + rich(it.text) + "</p><span class='price'>" + foot + '</span></' + tag + '>';
 };
 
-let catalogTab: 'daemons' | 'items' | 'payloads' | 'bonuses' | 'ice' = 'daemons';
+// Catalog: the run's code deck, upgraded tokens shown one by one, and the tickets held.
+// A ticket needs room in the stash, a module in the rack.
+const shelfFull = (id: ItemId) => ('ticket' in ITEMS[id] ? (R.tickets?.length ?? 0) >= TICKETS_MAX : rackFull(R, id));
+function deckTab() {
+  const d = R.deck ?? [];
+  if (!d.length) return "<p class='meta'>No deck yet: it comes with a run</p>";
+  const mod = (t: Token) => t.mods.map((m) => "<i class='dkmod m-" + m + "'>" + (m === 'dual' ? 'dual · ' + t.alt : m === 'sleep' ? 'sleeper +' + (t.pot ?? 0) : m === 'zip' ? 'compressed' : 'port') + '</i>').join('');
+  return "<p class='meta'>" + d.length + ' tokens · floor ' + deckFloor(COMPANIES[R.company]) + " · each matrix deals one token per cell; when the deck runs short, cells stay empty</p><div class='dklist'>"
+    + [...new Set(d.map((t) => t.code))].map((c) => { const all = d.filter((t) => t.code === c);
+      return "<div class='dkrow'><b class='dkcode'>" + c + "</b><span class='dkn'>×" + all.length + '</span>' + all.filter((t) => t.mods.length).map((t) => "<span class='dktok'>" + mod(t) + '</span>').join('') + '</div>'; }).join('')
+    + "</div><h3 class='catsec'>tickets</h3><p class='meta'>" + (R.tickets?.length ?? 0) + '/' + TICKETS_MAX + " held · sold in the shop, used before the first pick of a matrix</p><div class='wares'>"
+    + (R.tickets ?? []).map((id) => ware(id, 'div', 'held')).join('') + '</div>';
+}
+let catalogTab: 'daemons' | 'items' | 'deck' | 'payloads' | 'bonuses' | 'ice' = 'daemons';
 
 // Dev cheats on the catalog: toggle daemons and items (versions of one item replace each other), add credits, re-deal, skip a room.
 function wireDev(ds: DaemonId[], its: ItemId[]) {
@@ -983,9 +1015,10 @@ function wireDev(ds: DaemonId[], its: ItemId[]) {
       refresh();
     };
   });
-  $('modalBox').querySelectorAll<HTMLElement>('.wares .ware').forEach((b, i) => {
+  if (catalogTab === 'items') $('modalBox').querySelectorAll<HTMLElement>('.wares .ware').forEach((b, i) => {
     const id = its[i];
     b.onclick = () => {
+      if ('ticket' in ITEMS[id]) { if ((R.tickets ??= []).length < TICKETS_MAX) R.tickets.push(id as TicketId); return refresh(); }
       R.items = R.items.includes(id) ? R.items.filter((x) => x !== id) : [...R.items.filter((x) => !olderVersions(id).includes(x) && !olderVersions(x).includes(id)), id];
       refresh();
     };
@@ -1067,8 +1100,9 @@ function showCatalog(back?: (() => void) | null) {
       const e = fired.get(id), c = carryFoot(id, now.total);
       return card(id, i, tag, daemonText(id), e ? fmtEffect(e) : c ? c[0] : R.daemons.includes(id) ? 'standby' : 'not installed', e ? ' on' : c ? c[1] : '');
     }).join('') + '</div>'
-    : catalogTab === 'items' ? '<p class="meta">' + its.length + ' items · in your deck ' + R.items.length + "</p><div class='wares'>"
-      + its.map((id) => ware(id, tag, R.items.includes(id) ? 'in deck' : money(ITEMS[id].price))).join('') + '</div>'
+    : catalogTab === 'items' ? '<p class="meta">' + its.length + ' items · installed ' + R.items.length + "</p><div class='wares'>"
+      + its.map((id) => ware(id, tag, R.items.includes(id) ? 'installed' : money(ITEMS[id].price))).join('') + '</div>'
+    : catalogTab === 'deck' ? deckTab()
     : catalogTab === 'payloads' ? payTable(now)
     : catalogTab === 'ice' ? '<p class="meta">' + Object.keys(ICE).length + " ICE rules · the SOC runs one from the company's pool; patches deploy more between iterations, into any room</p>"
       + (Object.keys(ICE) as IceId[]).map((id) => '<' + tag + " class='icebtn' data-ice='" + id + "'>" + iceRule(id, roomIce(R).includes(id) ? 'ICE · in this room' : 'ICE') + '</' + tag + '>').join('')
@@ -1082,7 +1116,7 @@ function showCatalog(back?: (() => void) | null) {
   const devBar = !dev ? '' : "<div class='row devbar'><span>dev · click a card to install or remove it; items apply on the next deal; a bonus goes on this matrix</span>"
     + "<button class='btn' id='devCr'>+$10</button><button class='btn' id='devDeal'>Restart room</button>"
     + (!isBoss(R) || R.loop < LOOPS - 1 || R.endless ? "<button class='btn' id='devRoom'>" + (isBoss(R) ? 'Next iteration' : 'Next room') + '</button>' : '') + '</div>';
-  showResult(true, "<h2>Catalog</h2><div class='tabs'>" + tab('daemons') + tab('items') + tab('payloads') + tab('bonuses') + tab('ice') + '</div>'
+  showResult(true, "<h2>Catalog</h2><div class='tabs'>" + tab('daemons') + tab('items') + tab('deck') + tab('payloads') + tab('bonuses') + tab('ice') + '</div>'
     + "<input id='catSearch' class='catsearch' type='search' autocomplete='off' placeholder='search " + catalogTab + "' aria-label='Search " + catalogTab + "'>"
     + "<div class='catbody'>" + devBar + body + "</div><div class='row'><button class='btn' id='closeCatalog'>Close</button></div>");
   tilt($('modalBox'));
@@ -1093,7 +1127,7 @@ function showCatalog(back?: (() => void) | null) {
     ptab.classList.add('wide');
     import('./zip3d').then(async (m) => { await document.fonts.ready; thumbs.forEach((im) => { if (im.isConnected) im.src = m.cardImage(zipCard3(im.dataset.pcard!, 1)); }); }, () => {});
   }
-  for (const t of ['daemons', 'items', 'payloads', 'bonuses', 'ice'] as const) $('tab-' + t).onclick = () => { catalogTab = t; showCatalog(); };
+  for (const t of ['daemons', 'items', 'deck', 'payloads', 'bonuses', 'ice'] as const) $('tab-' + t).onclick = () => { catalogTab = t; showCatalog(); };
   // Search hides the entries whose text misses the query; the query stays across tabs and re-renders.
   const search = $('catSearch') as HTMLInputElement;
   const filter = () => {
@@ -1257,7 +1291,7 @@ const owned = (shop = false) => {
     + ITEMS[id].name + ' <small>' + [verOf(id) && 'v' + verOf(id), id === 'chip' && (R.miner ?? 'pool')].filter(Boolean).join(' · ') + '</small></b>' + (sale ? "<i class='sell'>sell · " + money(sellFor(R, id)) + '</i></button>' : '</span>'); };
   return "<div class='owned'><p class='meta'>your daemons · " + R.daemons.length + '/' + daemonSlots(R) + "</p><div class='dlist dfold'>"
     + (R.daemons.map((id, i) => card(id, i, 'div', daemonText(id), dfoot(id))).join('') || "<span class='chip none'>no daemons yet</span>")
-    + "</div><p class='meta'>your rack · " + usedSlots(R) + '/' + R.rack + ' slots' + (shop && R.items.some((id) => canSell(R, id)) ? ' · click a module to sell it' : '') + "</p><div class='chips'>" + (R.items.map(mod).join('') || "<span class='chip none'>no modules yet</span>")
+    + "</div><p class='meta'>your rack · " + usedSlots(R) + '/' + R.rack + ' slots' + (R.tickets?.length ? ' · tickets ' + R.tickets.length + '/' + TICKETS_MAX : '') + (shop && R.items.some((id) => canSell(R, id)) ? ' · click a module to sell it' : '') + "</p><div class='chips'>" + (R.items.map(mod).join('') || "<span class='chip none'>no modules yet</span>")
     + (shop ? serverBtn() : '') + (shop && R.rack < RACK_MAX ? "<button class='btn go slotbtn' id='buySlot'" + (R.credits < slotCost(R) ? ' disabled' : '') + '>' + SLOT_ICO + 'Rack slot +1 · ' + money(slotCost(R)) + '</button>' : '') + '</div></div>';
 };
 
@@ -1338,8 +1372,8 @@ function showShop(restock = true) {
     + (R.charges ? "<span class='bnt'>bonus</span> ×2 data charge ×" + R.charges + ' · ' : '') + 'items stay for the whole run</p>' + owned(true)
     + (forSale(R).length > R.shelf.length ? "<div class='shelfbar'><button class='btn' id='reroll'" + (!rerollCost(R) ? '>' + REROLL_ICO + 'Reroll · free'
       : R.freeRerolls ? '>' + REROLL_ICO + "<span class='bnt'>bonus</span> Reroll · free ×" + R.freeRerolls : off(rerollCost(R)) + '>' + REROLL_ICO + 'Reroll · ' + cr(rerollCost(R))) + '</button></div>' : '')
-    + "<div class='wares shelf" + (R.zipOpen ? ' mini' : '') + "'>" + R.shelf.map((id) => lockTag(id, ware(id, 'button', cr(ITEMS[id].price) + (rackFull(R, id) ? ' · rack full' : ''),
-      (R.credits < ITEMS[id].price || rackFull(R, id) ? ' poor' : '') + (id === R.hold ? ' locked' : '')))).join('')
+    + "<div class='wares shelf" + (R.zipOpen ? ' mini' : '') + "'>" + R.shelf.map((id) => lockTag(id, ware(id, 'button', cr(ITEMS[id].price) + (shelfFull(id) ? ('ticket' in ITEMS[id] ? ' · stash full' : ' · rack full') : ''),
+      (R.credits < ITEMS[id].price || shelfFull(id) ? ' poor' : '') + (id === R.hold ? ' locked' : '')))).join('')
     + (R.shelf.length ? '' : "<div class='dslot empty'>sold out</div>") + '</div>' + hotkeyZone() + upsZone() + zipZone() + "<div class='row'>"
     + "<span class='meta shopCr'>credits " + money(R.credits) + '</span>'
     + "<button class='btn' id='viewMatrix'>View matrix</button><button class='btn' id='shopCatalog'>Catalog</button><button class='btn' id='leaveShop'" + (over ? " disabled aria-describedby='svcOver'" : '') + '>Continue ›</button></div>'
@@ -1966,7 +2000,7 @@ function resumeRun(sv: SavedRun) {
   S.dealing = false;
   try {
     for (const a of sv.log) {
-      if ('r' in a) { armed = a.t ?? null; choose(a.r, a.c, !!a.a); } else if ('s' in a) doSplit(a.s, a.at); else if ('b' in a) doShift(a.b); else if ('w' in a) doRewind(); else if ('x' in a) useCharge(); else if ('m' in a) setMiner(R, a.m); else disconnect();
+      if ('r' in a) { armed = a.t ?? null; choose(a.r, a.c, !!a.a); } else if ('s' in a) doSplit(a.s, a.at); else if ('b' in a) doShift(a.b); else if ('w' in a) doRewind(); else if ('x' in a) useCharge(); else if ('m' in a) setMiner(R, a.m); else if ('k' in a) spendTicket(a.k, a.at); else disconnect();
     }
   } finally { replaying = false; }
 }
@@ -2223,6 +2257,15 @@ function nextStage() {
 }
 
 const focusGrid = () => document.querySelector<HTMLElement>('.cell.ok')?.focus();
+
+// A ticket from the stash; replayed from the save log like a pick.
+function spendTicket(id: TicketId, at?: [number, number]) {
+  if (!useTicket(B(), R, id, at)) return;
+  tk = null;
+  logAct(at ? { k: id, at } : { k: id });
+  note(ITEMS[id].name + ' ticket · ' + (at ? rowName(at[0]) + '·' + colName(at[1]) : 'buffer slot ' + (M.slots!.at(-1)!.i + 1) + ' marked'));
+  render();
+}
 
 function choose(r: number, c: number, alt = false) {
   if (!legal(r, c)) return;
@@ -2809,6 +2852,7 @@ export function init() {
   $('logBtn').onclick = showLog;
   $('planBtn').onclick = () => { stopPlan(); planning = !planning; render(); };
   $('clearPlanBtn').onclick = () => { plan = []; armed = null; render(); };
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && tk) { tk = null; render(); } });
   $('exitEnd').onchange = render;
   $('runPlanBtn').onclick = () => { if (planTimer) { stopPlan(); render(); } else runPlan(); };
   $('exportSave').onclick = () => {
