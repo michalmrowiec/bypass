@@ -17,6 +17,8 @@ export const BLOCK = '##';
 // Rows and columns that exist: a long board (8×4 on n 8) masks its right half away.
 export const rowsOf = (z: Pick<Size, 'n' | 'mask'>) => z.mask?.filter((m) => m.includes('.')).length ?? z.n;
 export const colsOf = (z: Pick<Size, 'n' | 'mask'>) => (z.mask ? Math.max(...z.mask.map((m) => m.lastIndexOf('.') + 1)) : z.n);
+// Cells on a board of this size: two matrices on a port board, only the shape's cells on a masked one.
+export const cellsOf = (z: Size) => (z.ports && !z.solo ? 2 * z.n * z.n : z.mask ? z.mask.join('').split('.').length - 1 : z.n * z.n);
 export const SIZES = {
   easy: { n: 5, lens: [2, 2, 3], links: [1], slack: 0 },
   normal: { n: 6, lens: [2, 3, 3], links: [0, 1, 1, 2], slack: 0 },
