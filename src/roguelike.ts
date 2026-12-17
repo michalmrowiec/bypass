@@ -293,7 +293,7 @@ export function sectionMatrix(section: number, items: ItemId[] = [], company = 0
 export interface RunState {
   seed: number;
   mode?: 'rootkit'; // missing = Contract
-  deck?: Token[]; // the run's code tokens; missing only in saves from before the deck (withDeck adds it)
+  deck?: Token[]; // the run's code tokens: Deck mode and Rootkit; a Contract run has none and deals the classic way
   tickets?: TicketId[];
   endless?: boolean; // won, and goes on past the last iteration until a room fails
   service?: Service; // Rootkit: the program on the server
@@ -361,12 +361,13 @@ export const dmnFile = (id: DaemonId) => DAEMONS[id].family.toLowerCase() + '/' 
 export const verOf = (id: ItemId) => ITEMS[id].ver === '1.0' && !(Object.values(ITEMS) as Item[]).some((x) => x.needs === id) ? '' : ITEMS[id].ver;
 const itemName = (id: ItemId) => ITEMS[id].name + (verOf(id) && ' v' + verOf(id));
 
-export function newRunState(seed: number, company = 0, entry?: string, mode?: 'rootkit'): RunState {
+// deck: the run deals from a code deck and sells tickets (the Deck mode; Rootkit always has one).
+export function newRunState(seed: number, company = 0, entry?: string, mode?: 'rootkit', deck = !!mode): RunState {
   const { ice, sections: rooms } = COMPANIES[company];
   const e = entryOf({ company, entry }), items: ItemId[] = [...(mode ? ['server1' as const] : []), ...(e.startItems ?? [])];
   return {
     seed, company, entry: e.id, items, restarts: restartsFor({ items }), payLevels: { ...e.payLevels }, loop: 0, patches: [], matrix: 0, section: 0, data: 0, scores: rooms.map(() => []), credits: 0, earned: [], daemons: [], stacks: {}, rack: rackBase({ mode }), shelf: [], rerolls: 0, bonusHits: [],
-    deck: newDeck(COMPANIES[company]), tickets: [],
+    ...(deck && { deck: newDeck(COMPANIES[company]), tickets: [] }),
     ice: ice[Math.floor(rng(hashStr(seed + '/ice'))() * ice.length)],
     ...(mode && { mode, service: { stacks: [], links: [] } }),
   };
@@ -1195,12 +1196,12 @@ export const ITEMS = {
   exploit: { name: 'Exploit', ver: '1.0', kind: 'zero-day', price: 3, text: 'One cell in every matrix holds $: picking it pays +$1' },
   exploit2: { name: 'Exploit', ver: '2.0', kind: 'exploit kit', price: 3, text: 'Upgrades v1.0: two $ cells in every matrix, +$1 each', needs: 'exploit' },
   snapshot: { name: 'Snapshot', ver: '1.0', kind: 'VM image', price: 5, text: 'Once per room, after a matrix with every target uploaded, the next matrix can be the same board, with your script loaded' },
-  t_zip: { name: 'Compress', ver: '1.0', kind: 'license key', price: 3, ticket: true, text: 'Before your first pick, choose a code: for the rest of the run, picking it does not use a buffer slot' },
-  t_dual: { name: 'Fork', ver: '1.0', kind: 'license key', price: 3, ticket: true, text: 'Before your first pick, choose a code: for the rest of the run it also holds a second code' },
-  t_port: { name: 'Tunnel', ver: '1.0', kind: 'license key', price: 3, ticket: true, text: 'Before your first pick, choose a code: for the rest of the run it is one end of a port pair, starting now; the other end lands at random' },
-  t_sleep: { name: 'Sleeper', ver: '1.0', kind: 'license key', price: 3, ticket: true, text: 'Before your first pick, choose a code: it gathers +2 data per pick in every matrix and pays it all when on your route' },
-  t_clone: { name: 'Clone', ver: '1.0', kind: 'license key', price: 2, ticket: true, text: 'Before your first pick: marks a random buffer slot; after an upload the code in it gets a copy in your deck' },
-  t_shred: { name: 'Shred', ver: '1.0', kind: 'license key', price: 2, ticket: true, text: 'Before your first pick: marks a random buffer slot; after an upload the code in it leaves your deck' },
+  t_zip: { name: 'Compress', ver: '1.0', kind: 'license key', price: 2, ticket: true, text: 'Before your first pick, choose a code: for the rest of the run, picking it does not use a buffer slot' },
+  t_dual: { name: 'Fork', ver: '1.0', kind: 'license key', price: 2, ticket: true, text: 'Before your first pick, choose a code: for the rest of the run it also holds a second code' },
+  t_port: { name: 'Tunnel', ver: '1.0', kind: 'license key', price: 2, ticket: true, text: 'Before your first pick, choose a code: for the rest of the run it is one end of a port pair, starting now; the other end lands at random' },
+  t_sleep: { name: 'Sleeper', ver: '1.0', kind: 'license key', price: 2, ticket: true, text: 'Before your first pick, choose a code: it gathers +2 data per pick in every matrix and pays it all when on your route' },
+  t_clone: { name: 'Clone', ver: '1.0', kind: 'license key', price: 1, ticket: true, text: 'Before your first pick: marks a random buffer slot; after an upload the code in it gets a copy in your deck' },
+  t_shred: { name: 'Shred', ver: '1.0', kind: 'license key', price: 1, ticket: true, text: 'Before your first pick: marks a random buffer slot; after an upload the code in it leaves your deck' },
 } satisfies Record<string, Item>;
 export type ItemId = keyof typeof ITEMS;
 export const SHELF = 4;
@@ -1237,7 +1238,8 @@ export const serverCap = (items: ItemId[]) => [40, 60, 100][serverVer(items) - 1
 // Every Rootkit shop sells the next server version, off the shelf.
 export const nextServer = (s: RunState): ItemId | undefined => (s.mode && ([undefined, 'server2', 'server3', undefined] as const)[serverVer(s.items)]);
 // The first extra slot is cheaper: $3, then $6, $8, $10, $12.
-export const slotCost = (s: RunState) => { const bought = s.rack - rackBase(s); return bought ? 4 + 2 * bought : 3; };
+// Deck mode: rack slots $1 cheaper, since a deck board is a bit harder and tickets also want money.
+export const slotCost = (s: RunState) => { const bought = s.rack - rackBase(s); return (bought ? 4 + 2 * bought : 3) - (s.deck && !s.mode ? 1 : 0); };
 // The Co-processor module adds one daemon slot.
 export const daemonSlots = (s: RunState) => DAEMON_SLOTS + (s.items.includes('socket') ? 1 : 0);
 export const unitsOf = (id: ItemId) => item(id).u ?? 1;
@@ -1260,7 +1262,7 @@ const item = (id: ItemId): Item => ITEMS[id];
 export const olderVersions = (id: ItemId): ItemId[] => { const n = item(id).needs as ItemId | undefined; return n ? [n, ...olderVersions(n)] : []; };
 
 // Not owned, not yet replaced by an upgrade, an upgrade only over the version it needs.
-export const forSale = (s: RunState) => (Object.keys(ITEMS) as ItemId[]).filter((id) => !s.items.includes(id) && !entryOf(s).banned?.includes(id) && !item(id).mode
+export const forSale = (s: RunState) => (Object.keys(ITEMS) as ItemId[]).filter((id) => !s.items.includes(id) && !entryOf(s).banned?.includes(id) && !item(id).mode && (!('ticket' in item(id)) || !!s.deck)
   && (!item(id).needs || s.items.includes(item(id).needs as ItemId)) && !s.items.some((o) => olderVersions(o).includes(id)));
 
 // Odds of an item already shown, per time it was rerolled away (this visit, or last visit for the first shelf), against 1 for the rest.
@@ -1542,9 +1544,9 @@ export function dealRunMatrix(seed: number, s: RunState): Puzzle {
   return p;
 }
 
-// A save from before the deck gets a fresh one (its current matrix then restarts, since the deal changes).
+// A Rootkit save from before the deck gets a fresh one (its current matrix then restarts, since the deal changes).
 export function withDeck(s: RunState): boolean {
-  if (s.deck) return false;
+  if (s.deck || s.mode !== 'rootkit') return false;
   s.deck = newDeck(COMPANIES[s.company]);
   s.tickets = [];
   return true;

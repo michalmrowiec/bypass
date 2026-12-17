@@ -3,9 +3,12 @@ import { describe, expect, it } from 'vitest';
 import { deckFloor, drawHand, newDeck, settleSlots, useTicket } from './deck';
 import { BLOCK, generate, hashStr } from './generator';
 import { newRun } from './game';
-import { buy, COMPANIES, dealRunMatrix, finishMatrix, newRunState, scoreMatrix, sectionMatrix, withDeck, type MatrixCtx, type RunState } from './roguelike';
+import { buy, COMPANIES, forSale, slotCost, newRunState as contractRun, dealRunMatrix, finishMatrix, newRunState, scoreMatrix, sectionMatrix, withDeck, type MatrixCtx, type RunState } from './roguelike';
 import { applyPick, cellView, dealBoard, type Board } from './matrix';
 import { canComplete } from './solver';
+
+// A Deck-mode run (Contract dealt from a deck).
+const deckRun = (seed: number, co = 0) => contractRun(seed, co, undefined, undefined, true);
 
 describe('deck model', () => {
   it('starts with ⌈max board / 5⌉ + 2 of each code', () => {
@@ -73,13 +76,13 @@ describe('generator with a bag of codes', () => {
 
 describe('run deals from the deck', () => {
   it('a run starts with the company deck and no tickets', () => {
-    const s = newRunState(1);
+    const s = deckRun(1);
     expect([s.deck!.length, s.tickets]).toEqual([60, []]);
   });
 
   it('every non-hole cell of a run deal carries a token of its own code', () => {
     for (let sd = 1; sd <= 10; sd++) {
-      const s = { ...newRunState(2), section: 2 }, p = dealRunMatrix(sd, s);
+      const s = { ...deckRun(2), section: 2 }, p = dealRunMatrix(sd, s);
       for (const [k, i] of Object.entries(p.tok!)) { const [r, c] = k.split(',').map(Number); expect(s.deck![i].code).toBe(p.grid[r][c]); }
       expect(Object.keys(p.tok!).length).toBe(p.grid.flat().filter((v) => v !== BLOCK).length);
       expect(new Set(Object.values(p.tok!)).size).toBe(Object.keys(p.tok!).length);
@@ -87,7 +90,7 @@ describe('run deals from the deck', () => {
   });
 
   it('a port token sits on a port end, a Dual token keeps its second code', () => {
-    const s = { ...newRunState(4), section: 1 };
+    const s = { ...deckRun(4), section: 1 };
     s.deck = s.deck!.map((t) => ({ ...t, mods: [...t.mods] }));
     for (const t of s.deck) if (t.code === s.deck[0].code) { t.mods.push('port'); }
     s.deck[1].mods = ['dual']; s.deck[1].alt = s.deck.find((t) => t.code !== s.deck![1].code)!.code;
@@ -99,7 +102,7 @@ describe('run deals from the deck', () => {
   });
 
   it('a port token is an ordinary token where ports cannot go', () => {
-    const s: RunState = { ...newRunState(3), section: 2, patches: [{ ice: 'firewall', room: 2, loop: 0 }] };
+    const s: RunState = { ...deckRun(3), section: 2, patches: [{ ice: 'firewall', room: 2, loop: 0 }] };
     s.deck = s.deck!.map((t) => ({ ...t, mods: ['port'] }));
     for (let sd = 1; sd <= 10; sd++) expect(dealRunMatrix(sd, s).ports ?? []).toEqual([]);
   });
@@ -109,14 +112,23 @@ describe('run deals from the deck', () => {
       const full = newDeck(co), decks = [full, full.slice(0, deckFloor(co)), full.map((t) => ({ ...t, mods: ['port' as const] })),
         [...full.filter((t) => t.code === co.codes[0]), ...co.codes.slice(1).map((code) => ({ code, mods: [] }))]];
       for (const deck of decks) for (const sd of [1, 2]) {
-        const s: RunState = { ...newRunState(sd, ci), section: sec, deck, loop: sd - 1 }, p = dealRunMatrix(sd, s);
+        const s: RunState = { ...deckRun(sd, ci), section: sec, deck, loop: sd - 1 }, p = dealRunMatrix(sd, s);
         for (const [k, i] of Object.entries(p.tok!)) { const [r, c] = k.split(',').map(Number); expect(deck[i].code).toBe(p.grid[r][c]); }
       }
     }));
   });
 
-  it('an old save gets a fresh deck and says so; a new one is left alone', () => {
-    const old = { ...newRunState(5) } as RunState;
+  it('a Contract run stays classic: no deck, no tickets on sale, rack slots at full price', () => {
+    const c = contractRun(1), d = deckRun(1);
+    expect([c.deck, c.tickets, forSale(c).some((id) => id.startsWith('t_'))]).toEqual([undefined, undefined, false]);
+    expect(forSale(d).filter((id) => id.startsWith('t_')).length).toBe(6);
+    expect([slotCost(c), slotCost(d), slotCost(contractRun(1, 0, undefined, 'rootkit'))]).toEqual([3, 2, 3]);
+    expect(dealRunMatrix(7, c).tok).toBeUndefined();
+  });
+
+  it('an old Rootkit save gets a fresh deck and says so; a Contract save and a new one are left alone', () => {
+    const old = { ...contractRun(5, 0, undefined, 'rootkit') } as RunState;
+    expect(withDeck(contractRun(5))).toBe(false);
     delete old.deck; delete (old as Partial<RunState>).tickets;
     expect([withDeck(old), old.deck!.length, old.tickets]).toEqual([true, 60, []]);
     expect(withDeck(old)).toBe(false);
@@ -125,7 +137,7 @@ describe('run deals from the deck', () => {
 
 describe('upgraded tokens on the board', () => {
   const ctxOf = (b: Board): MatrixCtx => ({ buf: b.run.buffer, path: b.run.path, targets: b.puzzle.targets, l: b.puzzle.l, n: b.puzzle.grid.length, worth: b.m.worth, tok: b.puzzle.tok });
-  const setup = (seed = 1) => { const s = newRunState(seed), b = dealBoard(seed, s); return { s, b, tokAt: ([r, c]: [number, number]) => b.puzzle.tok![r + ',' + c] }; };
+  const setup = (seed = 1) => { const s = deckRun(seed), b = dealBoard(seed, s); return { s, b, tokAt: ([r, c]: [number, number]) => b.puzzle.tok![r + ',' + c] }; };
   const playRoute = (b: Board) => { for (const [r, c] of b.puzzle.path!) applyPick(b, r, c); };
 
   it('a compressed pick does not use a buffer slot', () => {
@@ -159,14 +171,14 @@ describe('upgraded tokens on the board', () => {
 
 describe('tickets', () => {
   const ctxOf = (b: Board): MatrixCtx => ({ buf: b.run.buffer, path: b.run.path, targets: b.puzzle.targets, l: b.puzzle.l, n: b.puzzle.grid.length, worth: b.m.worth, tok: b.puzzle.tok, slots: b.m.slots });
-  const setup = (seed = 1) => { const s = newRunState(seed), b = dealBoard(seed, s); return { s, b }; };
+  const setup = (seed = 1) => { const s = deckRun(seed), b = dealBoard(seed, s); return { s, b }; };
   const playRoute = (b: Board) => { for (const [r, c] of b.puzzle.path!) applyPick(b, r, c); };
 
   it('a ticket goes to the stash, at most 3, money kept when full', () => {
-    const s = { ...newRunState(1), credits: 20, shelf: ['t_clone', 't_shred', 't_zip', 't_dual'] as never[] };
+    const s = { ...deckRun(1), credits: 20, shelf: ['t_clone', 't_shred', 't_zip', 't_dual'] as never[] };
     expect(['t_clone', 't_shred', 't_zip'].map((id) => buy(s, id as never))).toEqual([true, true, true]);
-    expect([s.tickets, s.credits, s.items]).toEqual([['t_clone', 't_shred', 't_zip'], 13, []]);
-    expect([buy(s, 't_dual' as never), s.credits]).toEqual([false, 13]);
+    expect([s.tickets, s.credits, s.items]).toEqual([['t_clone', 't_shred', 't_zip'], 16, []]);
+    expect([buy(s, 't_dual' as never), s.credits]).toEqual([false, 16]);
   });
 
   it('tickets work only before the first pick', () => {

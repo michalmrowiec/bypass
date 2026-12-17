@@ -424,7 +424,7 @@ function render() {
   // Deck tickets: usable before the first pick; an upgrade waits for a cell, clone and shred mark a slot at once.
   const tks = $('tickets'), tkOpen = S.mode === 'run' && !S.over && !S.dealing && !S.run.path.length;
   if (!tkOpen) tk = null;
-  $('ticketPane').hidden = S.mode !== 'run';
+  $('ticketPane').hidden = S.mode !== 'run' || !R.deck;
   $('ticketLabel').textContent = 'tickets ' + (R.tickets?.length ?? 0) + '/' + TICKETS_MAX;
   tks.innerHTML = !R.tickets?.length ? "<span class='meta'>none · the shop sells them; use one before your first pick</span>" : R.tickets.map((id, i) => "<button class='tkt' data-ticket='" + i + "' aria-pressed='" + (tk === id && R.tickets!.indexOf(id) === i) + "'" + (tkOpen ? '' : ' disabled')
     + " data-tip='" + ITEMS[id].text + "'>" + ITEMS[id].name + '</button>').join('');
@@ -998,7 +998,7 @@ function deckTab() {
   // Every token on its own: an upgraded one shows its mods the way its cell does (dashed: compressed, ring: port, second code, sleeper pot).
   const tok = (t: Token) => "<span class='dkt" + t.mods.map((m) => ' m-' + m).join('') + "'" + (t.mods.length ? " data-tip='" + t.mods.map((m) => (m === 'zip' ? 'compressed' : m === 'dual' ? 'dual: ' + t.code + ' or ' + t.alt : m === 'sleep' ? 'sleeper: +' + (t.pot ?? 0) + ' data so far' : 'port')).join(' · ') + "'" : '') + '>'
     + t.code + (t.mods.includes('dual') ? '<small>/' + t.alt + '</small>' : '') + (t.mods.includes('sleep') ? "<small class='dkpot'>+" + (t.pot ?? 0) + '</small>' : '') + '</span>';
-  const deck = !d.length ? "<p class='meta'>No deck yet: it comes with a run</p>"
+  const deck = !d.length ? "<p class='meta'>No deck in this run: the Deck mode and Rootkit deal every matrix from one</p>"
     : "<p class='meta'>" + d.length + ' tokens · floor ' + deckFloor(COMPANIES[R.company]) + " · each matrix deals one token per cell; when the deck runs short, cells stay empty</p><div class='dklist'>"
       + [...new Set(d.map((t) => t.code))].map((c) => { const all = d.filter((t) => t.code === c).sort((a, b) => b.mods.length - a.mods.length); // upgraded ones first
         return "<div class='dkrow'><div class='dktoks'>" + all.map(tok).join('') + "</div><span class='dkn'>" + all.length + '</span></div>'; }).join('') + '</div>';
@@ -1590,7 +1590,7 @@ const iceTags = (ids: IceId[], fresh: IceId[] = []) => ids.map((id) => "<i class
 const FIRM_SLOTS = 5;
 // Entries are numbered in unlock order: "#2 Courier tablet".
 const entryTitle = (co: Company, e: Entry) => '#' + (co.entries.indexOf(e) + 1) + ' ' + e.name;
-const runName = () => (R.mode ? 'Rootkit · ' : '') + COMPANIES[R.company].name + ' · ' + entryTitle(COMPANIES[R.company], entryOf(R));
+const runName = () => (R.mode ? 'Rootkit · ' : R.deck ? 'Deck · ' : '') + COMPANIES[R.company].name + ' · ' + entryTitle(COMPANIES[R.company], entryOf(R));
 // What the entry changes, for its tag in the contract pane.
 const entryTip = (e: Entry) => (e.traits.length ? e.traits.map((x) => '• ' + x).join('\n') : 'Standard entry: no changes.');
 const entryLine = (e: Entry) => e.traits.join(' · ');
@@ -1680,15 +1680,18 @@ function showMap(co: Company, seed: number, back: Mode) {
 const roomSize = (z: Size) => rowsOf(z) + '×' + colsOf(z) + (z.ports ? (z.solo ? ' ⇄' : ' ⇄ ' + z.n + '×' + z.n) : '');
 
 let runMode: 'rootkit' | undefined; // the mode picked for the next run
+let deckRun = false; // Deck mode: a Contract run dealt from a code deck, with tickets in the shop
 // Every run starts with a choice of mode; Rootkit shows as locked until all five companies are breached.
 function pickMode(seed: number, back: Mode) {
   runMode = undefined;
+  deckRun = false;
   R = newRunState(seed);
   dealMatrix();
   const got = ROOTKIT_NEEDS.filter((id) => breached().includes(id)), n = got.length, all = ROOTKIT_NEEDS.length;
   const next = ROOTKIT_NEEDS.find((id) => !got.includes(id)); // later companies stay secret, as in the carousel
   showResult(true, "<h2>Choose a mode</h2><div class='runModes'>"
     + "<button class='mode' id='modeContract'><b>Contract</b><span>Breach companies room by room. Each one opens the next, each win opens a harder entry.</span></button>"
+    + "<button class='mode' id='modeDeck'><b>Deck</b><span>Contract with a code deck: every matrix is dealt from your tokens. Tickets from the shop upgrade, clone or shred them. Shares the Contract unlocks.</span></button>"
     + (n === all ? "<button class='mode' id='modeRootkit'><b>" + POLY_ICO + "Rootkit</b><span>The same companies, with your own server in the rack. Build a service from blocks and it runs on every matrix.</span></button>"
       : "<div class='mode locked' tabindex='0' role='group' aria-label='Rootkit, locked: " + n + ' of ' + all + " companies breached'><b>" + POLY_ICO + "rootkit.pkg</b><span>Locked. Breach all five companies to install the second mode: your own server, running programs you build from blocks.</span><span class='inst'><i>" + '■'.repeat(n) + '</i>' + '□'.repeat(all - n)
         + ' ' + Math.round((n / all) * 100) + '% · ' + n + '/' + all + " payloads</span><span class='meta'>" + ROOTKIT_NEEDS.map((id) => (got.includes(id) ? "<em class='ok'>✓ " + id + '</em>' : id === next ? id : '???')).join(' · ') + '</span></div>'
@@ -1698,6 +1701,7 @@ function pickMode(seed: number, back: Mode) {
   const close = () => setMode(back === 'run' ? 'daily' : back);
   $('closeModes').onclick = close;
   $('modeContract').onclick = () => showCompanies(seed, back);
+  $('modeDeck').onclick = () => { deckRun = true; showCompanies(seed, back); };
   document.getElementById('modeRootkit')?.addEventListener('click', () => { runMode = 'rootkit'; showCompanies(seed, back); });
   $('modal').onkeydown = (e) => { if (e.key === 'Escape') close(); };
 }
@@ -1738,7 +1742,7 @@ function showCompanies(seed: number, back: Mode) {
   let at = Math.max(0, order.indexOf(firmAt));
   // Only the next company past the open ones is revealed.
   const shown = (i: number) => (i <= COMPANIES.findIndex((_, j) => !isOpen(j)) || isOpen(i) ? COMPANIES[i] : undefined);
-  showResult(true, "<h2>Choose a target</h2><p class='meta'>" + (runMode ? 'rootkit · ' : '') + "one company per run · click a card for its rooms and ICE</p><div class='carousel'>"
+  showResult(true, "<h2>Choose a target</h2><p class='meta'>" + (runMode ? 'rootkit · ' : deckRun ? 'deck · ' : '') + "one company per run · click a card for its rooms and ICE</p><div class='carousel'>"
     + order.map((c) => (c >= 0 ? firmCard(shown(c), c) : isOpen(real - 1) ? soonCard() : firmCard(undefined, real))).join('')
     + "<button class='cnav prev' id='cPrev' aria-label='Previous company'>‹</button><button class='cnav next' id='cNext' aria-label='Next company'>›</button></div>"
     + "<div class='row'>" + (import.meta.env.DEV ? "<button class='btn devbtn' id='devUnlock'>dev · " + (breached(runMode).length ? 'lock all' : 'unlock all') + '</button>' : '')
@@ -1820,7 +1824,7 @@ function showCompanies(seed: number, back: Mode) {
     const co = COMPANIES[firmAt];
     if (runMode) { R = newRunState(seed, firmAt, undefined, runMode); return startService(); }
     if (co.entries.length > 1) return showEntries(seed, back);
-    R = newRunState(seed, firmAt, co.entries[0].id);
+    R = newRunState(seed, firmAt, co.entries[0].id, undefined, deckRun);
     startChoice();
   };
   $('cPrev').onclick = () => go(at - 1);
@@ -1844,7 +1848,7 @@ function showEntries(seed: number, back: Mode) {
   };
   const backTo = () => showCompanies(seed, back);
   $('backFirms').onclick = backTo;
-  $('startFirm').onclick = () => { R = newRunState(seed, firmAt, pickedEntry(co).id); startChoice(); };
+  $('startFirm').onclick = () => { R = newRunState(seed, firmAt, pickedEntry(co).id, undefined, deckRun); startChoice(); };
   $('entries').onclick = (e) => {
     const t = (e.target as HTMLElement).closest<HTMLElement>('.etile[data-entry]');
     if (!t) return;
@@ -1970,7 +1974,7 @@ function showResume(sv: SavedRun, seed: number, back: Mode) {
   R.matrix = -1; // a throwaway board behind the dialog, not the saved one
   dealMatrix();
   const rooms = sections(R);
-  showResult(true, "<p class='meta'>saved run</p><h2>Resume " + (R.mode ?? 'contract') + "</h2><p>" + runName() + ' · iteration ' + loopTag()
+  showResult(true, "<p class='meta'>saved run</p><h2>Resume " + (R.mode ?? (R.deck ? 'deck' : 'contract')) + "</h2><p>" + runName() + ' · iteration ' + loopTag()
     + ' · ' + rooms[R.section].name + ' ' + (R.section + 1) + '/' + rooms.length + "</p><p class='meta'>credits " + money(R.credits) + '</p>' + owned()
     + "<div class='row'><button class='btn' id='closeResume'>Close</button><button class='btn' id='abandonRun'>Abandon</button>"
     + "<button class='btn go' id='resumeRun'>Resume ›</button></div>");
