@@ -193,6 +193,10 @@ const floppy = "<path class='g-plug' d='M44 10h58l6 6v58H44z'/><rect class='g-st
   + "<rect class='g-chip' x='50' y='37' width='46' height='33' rx='1.5'/><text class='g-silk' x='73' y='53' text-anchor='middle'>SNAPSHOT</text><text class='g-silk' x='73' y='62' text-anchor='middle'>.IMG</text>"
   + "<rect class='g-hole' x='47' y='64' width='5' height='5'/><circle class='g-act' cx='101' cy='66' r='1.8'/>";
 
+// Deck tickets: a notched stub with a perforation and the ticket's word.
+const ticket = (word: string) => "<path class='g-plug' d='M34 22h82v13a5 5 0 0 0 0 10v17H34V45a5 5 0 0 0 0-10z'/><path class='g-hole' d='M98 25v34' stroke-dasharray='2 3' fill='none'/>"
+  + "<text class='g-silk' x='66' y='46' text-anchor='middle'>" + word + "</text><circle class='g-act' cx='107' cy='42' r='2'/>";
+
 // Blade server: one blade per version, each with drive bays, a prompt and a lamp.
 const server = (n: number) => Array.from({ length: n }, (_, i) => {
   const h = [34, 28, 20][n - 1], y = 42 - (n * h + (n - 1) * 3) / 2 + i * (h + 3);
@@ -253,6 +257,7 @@ const ART: Record<ItemId, string> = {
   exploit: zeroDay(55, 18),
   exploit2: zeroDay(46, 14) + zeroDay(64, 22),
   snapshot: floppy,
+  t_zip: ticket('ZIP'), t_dual: ticket('DUAL'), t_port: ticket('PORT'), t_sleep: ticket('SLEEP'), t_clone: ticket('CLONE'), t_shred: ticket('SHRED'),
 };
 
 // Every upgrade id ends in 2 or 3; those get the v2 accents (.gear.v2 in style.css), v3.0 also .v3.

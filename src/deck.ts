@@ -1,11 +1,16 @@
 // The run's deck of code tokens: every matrix deals its cells from it; tickets upgrade, clone and shred tokens.
 import { partner } from './game';
 import { BLOCK, cellsOf, hashStr, rng, type Puzzle, type Size } from './generator';
+import type { Board } from './matrix';
+import type { RunState } from './roguelike';
 
 // zip: compressed (a pick takes no buffer slot); dual: a second code; port: one end of a port pair; sleep: a pot that grows per pick.
 export type Mod = 'zip' | 'dual' | 'port' | 'sleep';
 export interface Token { code: string; mods: Mod[]; alt?: string; pot?: number }
 export type TicketId = 't_zip' | 't_dual' | 't_port' | 't_sleep' | 't_clone' | 't_shred';
+// A buffer slot a clone or shred ticket marked; tok: the deck token of the code picked into it.
+export interface TicketSlot { i: number; t: 't_clone' | 't_shred'; tok?: number }
+export const TICKET_MOD: Partial<Record<TicketId, Mod>> = { t_zip: 'zip', t_dual: 'dual', t_port: 'port', t_sleep: 'sleep' };
 export const SLEEP_DATA = 2, TICKETS_MAX = 3, PORT_PAIRS_MAX = 3;
 
 type Co = { codes: string[]; sections: { size: Size }[] };
@@ -41,4 +46,39 @@ export function mapTokens(p: Puzzle, hand: number[], deck: Token[], portToks: nu
     if (deck[i].mods.includes('dual') && deck[i].alt && !partner(p, y, x)) (p.alt ??= {})[k] = deck[i].alt!;
   }
   return tok;
+}
+
+// Uses a ticket before the first pick. An upgrade needs a cell with a token and changes that token for the run
+// (Port shows from the next board); clone and shred mark a random free buffer slot instead.
+export function useTicket(b: Board, s: RunState, id: TicketId, cell?: [number, number]): boolean {
+  const deck = s.deck, at = s.tickets?.indexOf(id) ?? -1;
+  if (!deck || at < 0 || b.run.path.length) return false;
+  const mod = TICKET_MOD[id], salt = s.seed + '/' + s.loop + '/' + s.section + '/' + s.matrix + '/' + deck.length;
+  if (mod) {
+    const k = cell?.join(','), i = k === undefined ? undefined : b.puzzle.tok?.[k];
+    if (i === undefined || deck[i].mods.includes(mod)) return false;
+    const t = deck[i];
+    if (mod === 'dual') {
+      const other = [...new Set(deck.map((x) => x.code))].filter((c) => c !== t.code);
+      t.alt = other[Math.floor(rng(hashStr(salt + '/dual/' + i))() * other.length)];
+      if (!partner(b.puzzle, cell![0], cell![1])) (b.puzzle.alt ??= {})[k!] = t.alt;
+    }
+    t.mods.push(mod);
+  } else {
+    const taken = (b.m.slots ?? []).map((x) => x.i), free = Array.from({ length: b.puzzle.l }, (_, i) => i).filter((i) => !taken.includes(i));
+    if (!free.length) return false;
+    (b.m.slots ??= []).push({ i: free[Math.floor(rng(hashStr(salt + '/slot/' + taken.length))() * free.length)], t: id as TicketSlot['t'] });
+  }
+  s.tickets!.splice(at, 1);
+  return true;
+}
+
+// After a matrix with an upload: clones join the deck, shreds leave it while it stays above the floor with two codes.
+export function settleSlots(deck: Token[], slots: TicketSlot[], floor: number) {
+  for (const x of slots) if (x.t === 't_clone' && x.tok !== undefined) deck.push({ ...deck[x.tok], mods: [...deck[x.tok].mods], pot: 0 });
+  const shred = slots.filter((x) => x.t === 't_shred' && x.tok !== undefined).map((x) => x.tok!).sort((a, b) => b - a);
+  for (const i of shred) {
+    if (deck.length <= floor || new Set(deck.filter((_, k) => k !== i).map((t) => t.code)).size < 2) continue;
+    deck.splice(i, 1);
+  }
 }

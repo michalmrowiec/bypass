@@ -530,6 +530,14 @@ function exploit(t) {
   return [sh, (t ? card(46, 16, 0) + card(64, 22, 1) : card(55, 18, 0)) +
     `<g class="cpop"><text class="t" x="${t ? 112 : 104}" y="30" font-size="6.5" text-anchor="middle" style="fill:#ffd23f">+$1</text></g>`];
 }
+function ticket(word) {
+  // a deck ticket: notched stub on dark glass, a cyan tear-off end past the perforation
+  const sh = '<path d="M34 22h82v13a5 5 0 0 0 0 10v17H34V45a5 5 0 0 0 0-10z"/>';
+  const s = withFill(sh, 'fill="url(#pd-dark)" stroke="#3dd9ff" stroke-opacity=".55" stroke-width=".7"') +
+    '<path d="M98 23v38" stroke="#3dd9ff" stroke-opacity=".6" stroke-dasharray="2 3"/><rect x="99" y="23" width="16" height="38" fill="#3dd9ff" fill-opacity=".12"/>' +
+    `<text class="engr" x="66" y="45" font-size="8" text-anchor="middle" fill="#e8f6ff">${word}</text><circle cx="107" cy="42" r="2.2" fill="#3dd9ff" filter="url(#pd-glow)"/>`;
+  return [sh, s];
+}
 function snapshot() {
   // 3.5" floppy, the universal "save state": a steel shutter, the SNAPSHOT.IMG label and the write-protect tab; on hover the shutter slides open
   const sh = `<path d="M44 10h58l6 6v58H44z"/>`;
@@ -621,7 +629,8 @@ const GLASS: Record<ItemId, [() => [string, string], string | 0, number]> = {
   exploit: [() => exploit(0), '20 6 110 66', 0], // headroom: the card rises on hover
   exploit2: [() => exploit(1), '20 6 110 66', 0],
   snapshot: [() => snapshot(), '14 4 120 72', 0],
-};
+  ...Object.fromEntries((['zip', 'dual', 'port', 'sleep', 'clone', 'shred'] as const).map((w) => ['t_' + w, [() => ticket(w.toUpperCase()), '30 18 90 48', 0]])),
+} as Record<ItemId, [() => [string, string], string | 0, number]>;
 const prefix = (s: string) => s.replace(/class="([^"]*)"/g, (_, c) => 'class="' + c.split(/\s+/).filter(Boolean).map((x) => 'q-' + x).join(' ') + '"');
 const cache: Partial<Record<ItemId, [string, string]>> = {};
 let uid = 0;

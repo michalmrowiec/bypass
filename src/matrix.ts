@@ -2,7 +2,7 @@
 import { altOf, burning, contains, halfOf, inLane, isLegal, newRun, partner, pick, portBack, WILD, type Run } from './game';
 import { canComplete } from './solver';
 import { BLOCK, type Puzzle } from './generator';
-import { SLEEP_DATA, type Token } from './deck';
+import { SLEEP_DATA, type TicketSlot, type Token } from './deck';
 import { fire, newSvcState, type Ev, type Service, type SvcState } from './service';
 import {
   beltRow, beltSrc, bountyFor, bountyHere, burnOf, cutMarks, DATA_BY_LEN, dealRunMatrix, edgesOf, globTarget, isCorner, fitPaint, placeCells, plantRepeat, played, rewardsFor, roomIce, sections, serverCap, sideDoor, trapCell, touches, isPacked, PACKERS,
@@ -23,6 +23,7 @@ export interface ItemState {
   stay?: number[]; // path indices of ports picked without a jump (Loopback v1.0 back through a port): you stand on the port itself
   bounty?: BountyId; rewards: RewardId[]; rep?: Cell; rewind: boolean; back?: Pick<Run, 'axis' | 'idx' | 'free' | 'half'>; charge?: boolean; undone?: number; kept?: number;
   svc?: SvcState; moved?: number; // Rootkit: the service during this matrix; the last move's length
+  slots?: TicketSlot[]; // buffer slots marked by clone/shred tickets
 }
 export const emptyItems = (): ItemState => ({ worth: [], cuts: [], wild: false, split: false, jump: false, loop: false, mux: false, shift: false, jumps: [], tools: false, rewind: false, rewards: [] });
 
@@ -209,6 +210,7 @@ export function applyPick(b: Board, r: number, c: number, alt = false): PickResu
   if (tool === 'mux') { run.free = standAt(b); m.mux = false; }
   pick(run, puzzle, r, c, back, alt);
   if (tokenAt(b, r, c)?.mods.includes('zip')) puzzle.l++; // compressed: the code goes in, the buffer grows with it
+  for (const x of m.slots ?? []) if (x.i === run.buffer.length - 1) x.tok = puzzle.tok?.[r + ',' + c];
   if (back) m.stay = [...(m.stay ?? []), run.path.length - 1];
   if (same(m.rep, r, c) && run.buffer.length < puzzle.l) run.buffer.push(run.buffer.at(-1)!);
   if (door) sideDoor(run, r, c, puzzle);

@@ -1,9 +1,9 @@
 // The run's deck of code tokens: start size, floor, hands, and deals from a bag of codes.
 import { describe, expect, it } from 'vitest';
-import { deckFloor, drawHand, newDeck } from './deck';
+import { deckFloor, drawHand, newDeck, settleSlots, useTicket } from './deck';
 import { BLOCK, generate, hashStr } from './generator';
 import { newRun } from './game';
-import { COMPANIES, dealRunMatrix, finishMatrix, newRunState, scoreMatrix, sectionMatrix, withDeck, type MatrixCtx, type RunState } from './roguelike';
+import { buy, COMPANIES, dealRunMatrix, finishMatrix, newRunState, scoreMatrix, sectionMatrix, withDeck, type MatrixCtx, type RunState } from './roguelike';
 import { applyPick, cellView, dealBoard, type Board } from './matrix';
 import { canComplete } from './solver';
 
@@ -143,5 +143,67 @@ describe('upgraded tokens on the board', () => {
     playRoute(b);
     finishMatrix(s, ctxOf(b), false);
     expect(s.deck![i].pot).toBe(2 * b.run.path.length);
+  });
+});
+
+describe('tickets', () => {
+  const ctxOf = (b: Board): MatrixCtx => ({ buf: b.run.buffer, path: b.run.path, targets: b.puzzle.targets, l: b.puzzle.l, n: b.puzzle.grid.length, worth: b.m.worth, tok: b.puzzle.tok, slots: b.m.slots });
+  const setup = (seed = 1) => { const s = newRunState(seed), b = dealBoard(seed, s); return { s, b }; };
+  const playRoute = (b: Board) => { for (const [r, c] of b.puzzle.path!) applyPick(b, r, c); };
+
+  it('a ticket goes to the stash, at most 3, money kept when full', () => {
+    const s = { ...newRunState(1), credits: 20, shelf: ['t_clone', 't_shred', 't_zip', 't_dual'] as never[] };
+    expect(['t_clone', 't_shred', 't_zip'].map((id) => buy(s, id as never))).toEqual([true, true, true]);
+    expect([s.tickets, s.credits, s.items]).toEqual([['t_clone', 't_shred', 't_zip'], 13, []]);
+    expect([buy(s, 't_dual' as never), s.credits]).toEqual([false, 13]);
+  });
+
+  it('tickets work only before the first pick', () => {
+    const { s, b } = setup(); s.tickets = ['t_clone'];
+    applyPick(b, ...b.puzzle.path![0]);
+    expect([useTicket(b, s, 't_clone'), s.tickets]).toEqual([false, ['t_clone']]);
+  });
+
+  it('an upgrading ticket changes the token under the chosen cell for the rest of the run', () => {
+    const { s, b } = setup(2), cell = b.puzzle.path![0], i = b.puzzle.tok![cell.join(',')];
+    s.tickets = ['t_zip', 't_dual'];
+    expect(useTicket(b, s, 't_zip', cell)).toBe(true);
+    expect(useTicket(b, s, 't_dual', cell)).toBe(true);
+    expect([s.deck![i].mods, s.tickets, b.puzzle.alt![cell.join(',')]]).toEqual([['zip', 'dual'], [], s.deck![i].alt]);
+    expect(s.deck![i].alt).not.toBe(s.deck![i].code);
+  });
+
+  it('clone copies and shred removes the token in the marked slot, only after an upload', () => {
+    for (const [id, dn] of [['t_clone', 1], ['t_shred', -1]] as const) {
+      const { s, b } = setup(3); s.tickets = [id];
+      expect(useTicket(b, s, id)).toBe(true);
+      const slot = b.m.slots![0], n = s.deck!.length;
+      playRoute(b);
+      const tok = b.puzzle.tok![b.run.path[slot.i].join(',')];
+      expect(slot.tok).toBe(tok);
+      finishMatrix(s, ctxOf(b), false);
+      expect(s.deck!.length).toBe(n + dn);
+    }
+    const { s, b } = setup(4); s.tickets = ['t_clone'];
+    useTicket(b, s, 't_clone');
+    finishMatrix(s, ctxOf(b), true);
+    expect(s.deck!.length).toBe(60);
+  });
+
+  it('shred never takes the last token of the second-to-last code', () => {
+    const deck = [{ code: 'C9', mods: [] }, { code: 'C9', mods: [] }, { code: '4B', mods: [] }];
+    settleSlots(deck, [{ i: 0, t: 't_shred', tok: 2 }, { i: 1, t: 't_shred', tok: 1 }], 0);
+    expect(deck.map((x) => x.code)).toEqual(['C9', '4B']);
+  });
+
+  it('shred stops at the floor', () => {
+    const { s, b } = setup(5); s.tickets = ['t_shred'];
+    s.deck = s.deck!.slice(0, deckFloor(COMPANIES[0]));
+    const b2 = dealBoard(5, s);
+    useTicket(b2, s, 't_shred');
+    playRoute(b2);
+    finishMatrix(s, ctxOf(b2), false);
+    expect(s.deck.length).toBe(deckFloor(COMPANIES[0]));
+    expect(b).toBeTruthy();
   });
 });

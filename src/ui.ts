@@ -548,7 +548,7 @@ function render() {
 
 // disconnecting: count the service's Disconnect programs in as well.
 const runCtx = (disconnecting = false): MatrixCtx =>
-  ({ svc: M.svc && svcAtEnd(B(), disconnecting), buf: S.run.buffer, path: S.run.path, targets: S.puzzle.targets, l: S.puzzle.l, n: S.puzzle.grid.length, ports: S.puzzle.ports, tok: S.puzzle.tok, mask: S.puzzle.mask, grid: S.puzzle.grid, stay: M.stay, worth: M.worth, nodes: M.nodes, cash: M.cash, trap: M.trap, jumps: M.jumps,
+  ({ svc: M.svc && svcAtEnd(B(), disconnecting), buf: S.run.buffer, path: S.run.path, targets: S.puzzle.targets, l: S.puzzle.l, n: S.puzzle.grid.length, ports: S.puzzle.ports, tok: S.puzzle.tok, slots: M.slots, mask: S.puzzle.mask, grid: S.puzzle.grid, stay: M.stay, worth: M.worth, nodes: M.nodes, cash: M.cash, trap: M.trap, jumps: M.jumps,
     par: S.puzzle.path?.length, tools: M.tools, bounty: M.bounty, charge: M.charge, live: !S.over });
 
 // Data shows the live total with the current matrix's score; once the matrix is over it is banked in R.data.

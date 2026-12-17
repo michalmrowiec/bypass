@@ -3,7 +3,7 @@ import { beltSrc, BLOCK, cellsOf, CODES, coinSort, generate, hashStr, rng, colsO
 import { canComplete } from './solver';
 import type { SudoRun } from './sudo';
 import { keptOf, type Kept, type Service, type SvcState } from './service';
-import { drawHand, mapTokens, newDeck, PORT_PAIRS_MAX, SLEEP_DATA, type TicketId, type Token } from './deck';
+import { deckFloor, drawHand, mapTokens, newDeck, PORT_PAIRS_MAX, settleSlots, SLEEP_DATA, TICKETS_MAX, type TicketId, type TicketSlot, type Token } from './deck';
 
 // Roguelike mode: a run breaches one company, a chain of sections (rooms); each plays a few matrices and must reach its data quota by then.
 export const RUN_POOL = [...CODES];
@@ -486,6 +486,7 @@ export interface MatrixCtx {
   par?: number; // length of the planted route (Surgical bonus)
   ports?: Puzzle['ports']; // port board pairs, for move lengths
   tok?: Puzzle['tok']; // deck tokens on the cells
+  slots?: TicketSlot[]; // buffer slots marked by tickets
   mask?: Puzzle['mask']; // board shape, for its corners
   grid?: string[][]; // for the ICE ## cells, which Solder counts as picked
   stay?: number[]; // port picks that did not jump
@@ -913,6 +914,7 @@ export function finishMatrix(s: RunState, ctx: MatrixCtx, disconnected: boolean)
   // Sleepers: the ones on the route of a matrix with an upload were paid and start over, the rest grow.
   const paid = facts(ctx).done.length ? sleepersPaid(ctx, s) : [];
   s.deck?.forEach((t, i) => { if (t.mods.includes('sleep')) t.pot = paid.includes(i) ? 0 : (t.pot ?? 0) + SLEEP_DATA * ctx.path.length; });
+  if (s.deck && ctx.slots && facts(ctx).done.length) settleSlots(s.deck, ctx.slots, deckFloor(COMPANIES[s.company]));
   if (ctx.svc?.cash) earn(s, 'service', ctx.svc.cash);
   const met = !!ctx.bounty && bountyMet(ctx.bounty, ctx);
   if (facts(ctx).all) { earn(s, 'every target uploaded', FULL_CREDIT); s.roomFull = true; }
@@ -1144,7 +1146,7 @@ export function movePreview(path: Cell[], cell: Cell, n: number, daemons: Daemon
 
 // Shop items: hardware bought with credits and kept for the run. Daemons change the scoring; items change the matrix
 // or the rules, with no family, so any of them can feed any build. An upgrade is sold only to owners of the version it needs and replaces it.
-interface Item { name: string; ver: string; kind: string; price: number; text: string; needs?: string; u?: 2 | 3; mode?: 'rootkit' } // u: rack slots taken, 1 by default; mode: sold only there
+interface Item { name: string; ver: string; kind: string; price: number; text: string; needs?: string; u?: 2 | 3; mode?: 'rootkit'; ticket?: true } // u: rack slots taken, 1 by default; mode: sold only there; ticket: kept in the stash, not the rack
 export const ITEMS = {
   buffer1: { name: 'Buffer', ver: '1.0', kind: 'memory module', price: 4, text: '+1 buffer slot in every matrix' },
   buffer2: { name: 'Buffer', ver: '2.0', kind: 'dual channel', price: 4, text: 'Upgrades v1.0 with one more slot: +2 in every matrix', needs: 'buffer1' },
@@ -1193,6 +1195,12 @@ export const ITEMS = {
   exploit: { name: 'Exploit', ver: '1.0', kind: 'zero-day', price: 3, text: 'One cell in every matrix holds $: picking it pays +$1' },
   exploit2: { name: 'Exploit', ver: '2.0', kind: 'exploit kit', price: 3, text: 'Upgrades v1.0: two $ cells in every matrix, +$1 each', needs: 'exploit' },
   snapshot: { name: 'Snapshot', ver: '1.0', kind: 'VM image', price: 5, text: 'Once per room, after a matrix with every target uploaded, the next matrix can be the same board, with your script loaded' },
+  t_zip: { name: 'Compress', ver: '1.0', kind: 'license key', price: 3, ticket: true, text: 'Before your first pick, choose a code: for the rest of the run, picking it does not use a buffer slot' },
+  t_dual: { name: 'Fork', ver: '1.0', kind: 'license key', price: 3, ticket: true, text: 'Before your first pick, choose a code: for the rest of the run it also holds a second code' },
+  t_port: { name: 'Tunnel', ver: '1.0', kind: 'license key', price: 3, ticket: true, text: 'Before your first pick, choose a code: from the next matrix on it is one end of a port pair' },
+  t_sleep: { name: 'Sleeper', ver: '1.0', kind: 'license key', price: 3, ticket: true, text: 'Before your first pick, choose a code: it gathers +2 data per pick in every matrix and pays it all when on your route' },
+  t_clone: { name: 'Clone', ver: '1.0', kind: 'license key', price: 2, ticket: true, text: 'Before your first pick: marks a random buffer slot; after an upload the code in it gets a copy in your deck' },
+  t_shred: { name: 'Shred', ver: '1.0', kind: 'license key', price: 2, ticket: true, text: 'Before your first pick: marks a random buffer slot; after an upload the code in it leaves your deck' },
 } satisfies Record<string, Item>;
 export type ItemId = keyof typeof ITEMS;
 export const SHELF = 4;
@@ -1317,6 +1325,16 @@ export function pickZip(s: RunState, i: number): boolean {
 
 export function buy(s: RunState, id: ItemId): boolean {
   const it = item(id), price = it.price;
+  if (it.ticket) {
+    if (!s.shelf.includes(id) || s.credits < price || (s.tickets ??= []).length >= TICKETS_MAX) return false;
+    s.credits -= price;
+    s.tickets.push(id as TicketId);
+    s.shelf = s.shelf.filter((o) => o !== id);
+    if (s.hold === id) delete s.hold;
+    if (s.kept === id) delete s.kept;
+    logEvent(s, 'shop · bought ' + it.name + ' ticket −$' + price);
+    return true;
+  }
   if (!(s.shelf.includes(id) || id === nextServer(s)) || s.credits < price || rackFull(s, id)) return false;
   s.credits -= price;
   s.items = s.items.filter((o) => o !== it.needs).concat(id);
