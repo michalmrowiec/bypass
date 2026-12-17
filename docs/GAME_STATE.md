@@ -148,7 +148,7 @@ Pełne opisy są w `DAEMONS` w `src/roguelike.ts`.
 - Ulepszenia żetonu (na stałe, do końca runu):
   - **Compressed**: pick nie zabiera slotu bufora (bufor +1). Na polu przerywana cyjanowa ramka.
   - **Dual**: drugi kod do wyboru, stały dla żetonu.
-  - **Port**: żeton to jeden koniec pary portów w tej samej matrycy (od następnej planszy). Najwyżej 3 pary; nie w pokojach z Firewall, Corruption albo Conveyor.
+  - **Port**: żeton to jeden koniec pary portów w tej samej matrycy; bilecik Tunnel otwiera parę od razu (drugi koniec losowo, tak żeby plansza dalej była do przejścia). Najwyżej 3 pary; nie w pokojach z Firewall, Corruption albo Conveyor.
   - **Sleeper**: zbiera +2 danych za każdy pick w każdej matrycy; na trasie matrycy z wgraniem wypłaca całość (linia „deck” w rachunku) i zaczyna od 0. Pula widoczna na polu („z+N”).
 - **Bileciki** (półka sklepu, zamiast modułu; schowek max 3, nie zajmują racka): Compress / Fork (Dual) / Tunnel (Port) / Sleeper ($3): wybierasz pole z żetonem; Clone / Shred ($2) oznaczają losowy slot bufora, a po matrycy z wgraniem kod z tego slotu dostaje kopię albo wypada z talii. Używane tylko przed pierwszym pickiem; rząd przycisków pod buforem, Esc rozbraja.
 - Katalog ma zakładkę **deck**: liczba żetonów per kod, ulepszone żetony, podłoga, trzymane bileciki.

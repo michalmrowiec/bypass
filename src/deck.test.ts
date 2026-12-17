@@ -184,6 +184,18 @@ describe('tickets', () => {
     expect(s.deck![i].alt).not.toBe(s.deck![i].code);
   });
 
+  it('a Tunnel ticket opens a port pair on this board: the chosen cell and a random partner', () => {
+    for (let sd = 1; sd <= 8; sd++) {
+      const { s, b } = setup(sd), cell = b.puzzle.path![1], before = b.puzzle.ports?.length ?? 0;
+      s.tickets = ['t_port'];
+      expect(useTicket(b, s, 't_port', cell)).toBe(true);
+      const [a, q] = b.puzzle.ports!.at(-1)!;
+      expect([b.puzzle.ports!.length, a]).toEqual([before + 1, cell]);
+      expect(q[0] !== cell[0] && q[1] !== cell[1] && b.puzzle.grid[q[0]][q[1]] !== BLOCK).toBe(true);
+      expect(canComplete(newRun(), b.puzzle)).toBe(true);
+    }
+  });
+
   it('clone copies and shred removes the token in the marked slot, only after an upload', () => {
     for (const [id, dn] of [['t_clone', 1], ['t_shred', -1]] as const) {
       const { s, b } = setup(3); s.tickets = [id];

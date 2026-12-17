@@ -1,8 +1,9 @@
 // The run's deck of code tokens: every matrix deals its cells from it; tickets upgrade, clone and shred tokens.
-import { partner } from './game';
+import { halfOf, partner } from './game';
+import { canComplete } from './solver';
 import { BLOCK, cellsOf, hashStr, rng, type Puzzle, type Size } from './generator';
 import type { Board } from './matrix';
-import type { RunState } from './roguelike';
+import { NO_PORT_ICE, type RunState } from './roguelike';
 
 // zip: compressed (a pick takes no buffer slot); dual: a second code; port: one end of a port pair; sleep: a pot that grows per pick.
 export type Mod = 'zip' | 'dual' | 'port' | 'sleep';
@@ -49,7 +50,7 @@ export function mapTokens(p: Puzzle, hand: number[], deck: Token[], portToks: nu
 }
 
 // Uses a ticket before the first pick. An upgrade needs a cell with a token and changes that token for the run
-// (Port shows from the next board); clone and shred mark a random free buffer slot instead.
+// (Port opens a pair on this board too, when it can); clone and shred mark a random free buffer slot instead.
 export function useTicket(b: Board, s: RunState, id: TicketId, cell?: [number, number]): boolean {
   const deck = s.deck, at = s.tickets?.indexOf(id) ?? -1;
   if (!deck || at < 0 || b.run.path.length) return false;
@@ -64,6 +65,7 @@ export function useTicket(b: Board, s: RunState, id: TicketId, cell?: [number, n
       if (!partner(b.puzzle, cell![0], cell![1])) (b.puzzle.alt ??= {})[k!] = t.alt;
     }
     t.mods.push(mod);
+    if (mod === 'port') openPort(b, cell!, rng(hashStr(salt + '/port/' + i)));
   } else {
     const taken = (b.m.slots ?? []).map((x) => x.i), free = Array.from({ length: b.puzzle.l }, (_, i) => i).filter((i) => !taken.includes(i));
     if (!free.length) return false;
@@ -81,4 +83,19 @@ export function settleSlots(deck: Token[], slots: TicketSlot[], floor: number) {
     if (deck.length <= floor || new Set(deck.filter((_, k) => k !== i).map((t) => t.code)).size < 2) continue;
     deck.splice(i, 1);
   }
+}
+
+// A Tunnel ticket's pair on the current board: the chosen cell and a random partner (another row and column,
+// or the other matrix on a port board) that still leaves the board solvable. None found: the token waits for the next board.
+function openPort(b: Board, [r, c]: [number, number], rand: () => number) {
+  const p = b.puzzle, ports = p.ports ?? [];
+  if (ports.length >= PORT_PAIRS_MAX || partner(p, r, c) || b.ctx.ice.some((id) => NO_PORT_ICE.includes(id))) return;
+  const free = p.grid.flatMap((row, y) => row.flatMap((v, x): [number, number][] => (v === BLOCK || partner(p, y, x) || p.belt?.row === y
+    || (p.half ? halfOf(p, x) === halfOf(p, c) : y === r || x === c) ? [] : [[y, x]])));
+  for (let k = free.length - 1; k > 0; k--) { const j = Math.floor(rand() * (k + 1)); [free[k], free[j]] = [free[j], free[k]]; }
+  for (const q of free.slice(0, 12)) {
+    p.ports = [...ports, [[r, c], q]];
+    if (canComplete(structuredClone(b.run), p, 20_000)) return;
+  }
+  p.ports = ports.length ? ports : undefined;
 }

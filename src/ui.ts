@@ -1000,7 +1000,7 @@ function deckTab() {
     + t.code + (t.mods.includes('dual') ? '<small>/' + t.alt + '</small>' : '') + (t.mods.includes('sleep') ? "<small class='dkpot'>+" + (t.pot ?? 0) + '</small>' : '') + '</span>';
   const deck = !d.length ? "<p class='meta'>No deck yet: it comes with a run</p>"
     : "<p class='meta'>" + d.length + ' tokens · floor ' + deckFloor(COMPANIES[R.company]) + " · each matrix deals one token per cell; when the deck runs short, cells stay empty</p><div class='dklist'>"
-      + [...new Set(d.map((t) => t.code))].map((c) => { const all = d.filter((t) => t.code === c);
+      + [...new Set(d.map((t) => t.code))].map((c) => { const all = d.filter((t) => t.code === c).sort((a, b) => b.mods.length - a.mods.length); // upgraded ones first
         return "<div class='dkrow'><div class='dktoks'>" + all.map(tok).join('') + "</div><span class='dkn'>" + all.length + '</span></div>'; }).join('') + '</div>';
   return deck + "<h3 class='catsec'>tickets</h3><p class='meta'>" + tickets.length + ' tickets · on the shop shelf, kept in a stash of ' + TICKETS_MAX + ' (you hold ' + (R.tickets?.length ?? 0)
     + "), used before the first pick of a matrix</p><div class='wares'>" + tickets.map((id) => { const n = R.tickets?.filter((x) => x === id).length ?? 0; return ware(id, 'div', n ? 'held ×' + n : money(ITEMS[id].price)); }).join('') + '</div>';

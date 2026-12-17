@@ -1436,7 +1436,9 @@ button.icebtn:hover .iceRule,button.icebtn:focus-visible .iceRule{background:col
 .dkn{color:var(--muted);font-size:11px;min-width:2ch;text-align:right}
 .dkt{font-size:12px;padding:1px 5px;border:1px solid var(--line);border-radius:3px;color:var(--mint)}
 .dkt small{font-size:9px;opacity:.75;margin-left:1px}
+.dkt[data-tip]{font-weight:700;border-color:var(--cyan);background:color-mix(in srgb,var(--cyan) 14%,transparent);box-shadow:0 0 6px color-mix(in srgb,var(--cyan) 35%,transparent)}
+.dkt.m-sleep{border-color:var(--data);background:color-mix(in srgb,var(--data) 14%,transparent);box-shadow:0 0 6px color-mix(in srgb,var(--data) 35%,transparent)}
 .dkt.m-zip{border-style:dashed;border-color:var(--cyan)}
-.dkt.m-port{box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--cyan) 55%,transparent);border-radius:9px}
+.dkt.m-port{box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--cyan) 55%,transparent),0 0 6px color-mix(in srgb,var(--cyan) 35%,transparent);border-radius:9px}
 .dkt.m-dual small:not(.dkpot){color:var(--mint)}
 .dkt .dkpot{color:var(--data);opacity:1}
