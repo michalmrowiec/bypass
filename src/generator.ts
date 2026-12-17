@@ -12,7 +12,9 @@ export const CODES = ['4B', '7F', 'C9', '1D', 'E5'];
 // mask: board shape, one string per row, '#' = no cell there (an L, a cross, a long 4×8 on n 8); with ports only when solo.
 // dual: 1 to this many Dual cells, each with a second code a pick may take instead.
 // ports: a port board, two n×n matrices side by side with this many port pairs (block and burn are not supported there).
-export interface Size { n: number; lens: number[]; links: number[]; slack: number; codes?: string[]; deep?: number; block?: ['row' | 'col', number]; burn?: number; ports?: number; solo?: boolean; dual?: number; mask?: string[] }
+// bag: the codes of a hand dealt from the run's deck; cells and targets use them, a short bag leaves holes off the route.
+// portCodes: codes for the first end of the last pairs (the deck's port tokens).
+export interface Size { n: number; lens: number[]; links: number[]; slack: number; codes?: string[]; deep?: number; block?: ['row' | 'col', number]; burn?: number; ports?: number; solo?: boolean; dual?: number; bag?: string[]; portCodes?: string[]; mask?: string[] }
 export const BLOCK = '##';
 // Rows and columns that exist: a long board (8×4 on n 8) masks its right half away.
 export const rowsOf = (z: Pick<Size, 'n' | 'mask'>) => z.mask?.filter((m) => m.includes('.')).length ?? z.n;
@@ -100,7 +102,7 @@ function portWalk(N: number, count: number, len: number, pick: <T>(a: T[]) => T,
   return path.some(([r, c]) => partner(shape, r, c)) ? { ...(half && { half }), ports, path } : null;
 }
 
-export function generate(seed: number, { n: N, lens, links: linkOpts, slack, codes = CODES, deep: deepOpt = 0, block, burn, ports, solo, dual, mask }: Size = SIZES.normal): Puzzle {
+export function generate(seed: number, { n: N, lens, links: linkOpts, slack, codes = CODES, deep: deepOpt = 0, block, burn, ports, solo, dual, mask, bag, portCodes = [] }: Size = SIZES.normal): Puzzle {
   // One code can't make distinct, non-uniform targets: the retry loop would never end.
   if (new Set(codes).size < 2) throw new Error('code pool needs at least 2 distinct codes');
   const r = rng(seed);
@@ -111,7 +113,11 @@ export function generate(seed: number, { n: N, lens, links: linkOpts, slack, cod
   const planted = lens.reduce((a, b) => a + b, 0) - links - deep;
   const sealed = (c: [number, number]) => (!!block && c[block[0] === 'row' ? 0 : 1] === block[1]) || mask?.[c[0]]?.[c[1]] === '#';
   const startCols = Array.from({ length: N }, (_, c) => c).filter((c) => !sealed([0, c]));
+  // A bag that cannot give the targets falls back to the full pool for them after this many tries.
+  let tries = 0;
   for (;;) {
+    const strict = !!bag && tries++ < 200;
+    const code = () => (strict ? pick(bag!) : pick(codes));
     const board = ports ? portWalk(N, ports, planted, pick, solo, sealed) : undefined;
     if (board === null) continue;
     // Walk a random legal path long enough for the chained targets, then plant them along it.
@@ -141,7 +147,7 @@ export function generate(seed: number, { n: N, lens, links: linkOpts, slack, cod
     if (deep && deepAt === undefined) continue;
     const targets: string[][] = [];
     order.forEach((ti, j) => {
-      const t = Array.from({ length: lens[ti] }, () => pick(codes));
+      const t = Array.from({ length: lens[ti] }, code);
       if (linked.has(j)) {
         const prev = targets[order[j - 1]], k = j === deepAt ? 2 : 1;
         for (let x = 0; x < k; x++) t[x] = prev[prev.length - k + x];
@@ -151,13 +157,45 @@ export function generate(seed: number, { n: N, lens, links: linkOpts, slack, cod
     if (new Set(targets.map((t) => t.join(' '))).size < targets.length) continue;
     if (targets.some((t) => t.every((c) => c === t[0]))) continue;
     const seq = order.flatMap((ti, j) => targets[ti].slice(j === deepAt ? 2 : linked.has(j) ? 1 : 0));
-    const grid = Array.from({ length: N }, () => Array.from({ length: board?.half ? 2 * N : N }, () => pick(codes)));
+    const grid = Array.from({ length: N }, () => Array.from({ length: board?.half ? 2 * N : N }, () => (bag ? '' : pick(codes))));
     path.forEach(([pr, pc], i) => (grid[pr][pc] = seq[i]));
     if (!board?.half) grid.forEach((row, y) => row.forEach((_, x) => { if (sealed([y, x])) row[x] = BLOCK; }));
-    const p: Puzzle = { grid, targets, l: planted + slack, path, ...board, ...(mask && { mask }) };
+    let shape = mask;
+    if (bag) {
+      const filled = fillFromBag(grid, bag, seq, board?.ports ?? [], portCodes, strict, r, mask);
+      if (filled === null) continue;
+      shape = filled;
+    }
+    const p: Puzzle = { grid, targets, l: planted + slack, path, ...board, ...(shape && { mask: shape }) };
     if (dual) p.alt = dualCells(p, 1 + Math.floor(r() * dual), codes, r);
     return p;
   }
+}
+
+// Fills the free cells ('') from the bag minus the planted codes; port codes go on the first end of the last pairs.
+// Cells the bag cannot cover become holes (## with '#' in the mask), never emptying a whole row or column.
+// Returns the board mask (undefined: none), or null when this layout cannot take the bag (the caller retries).
+function fillFromBag(grid: string[][], bag: string[], seq: string[], ports: [[number, number], [number, number]][], portCodes: string[], strict: boolean, r: () => number, mask?: string[]): string[] | undefined | null {
+  const left = [...bag];
+  const take = (c: string) => { const i = left.indexOf(c); if (i >= 0) left.splice(i, 1); return i >= 0; };
+  for (const c of seq) if (!take(c) && strict) return null;
+  const ends = ports.slice(ports.length - portCodes.length).map((pr) => pr[0]);
+  for (const [k, [y, x]] of ends.entries()) {
+    if (grid[y][x]) { if (grid[y][x] !== portCodes[k]) return null; continue; }
+    if (!take(portCodes[k])) return null;
+    grid[y][x] = portCodes[k];
+  }
+  for (let i = left.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [left[i], left[j]] = [left[j], left[i]]; }
+  const free = grid.flatMap((row, y) => row.flatMap((v, x): [number, number][] => (v ? [] : [[y, x]])));
+  for (let i = free.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [free[i], free[j]] = [free[j], free[i]]; }
+  // Holes first where they keep every row and column alive; the rest gets codes.
+  const holes = Math.max(0, free.length - left.length), alive = (y: number, x: number) => grid[y].filter((v, i) => i !== x && v !== BLOCK).length > 0 && grid.some((row, i) => i !== y && row[x] !== BLOCK);
+  const hole = new Set<string>();
+  for (const [y, x] of free) if (hole.size < holes && alive(y, x)) { grid[y][x] = BLOCK; hole.add(y + ',' + x); }
+  if (hole.size < holes) return null;
+  for (const [y, x] of free) if (!grid[y][x]) grid[y][x] = left.pop()!;
+  if (!hole.size) return mask;
+  return grid.map((row, y) => row.map((_, x) => (mask?.[y]?.[x] === '#' || hole.has(y + ',' + x) ? '#' : '.')).join(''));
 }
 
 // Dual cells: random cells (not ##, not ports) get a second, different code; the planted code stays, so solvability holds.
