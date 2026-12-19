@@ -6,7 +6,7 @@ A hacking puzzle in the browser. Pick codes from a matrix, alternating between r
 - **daily**: one puzzle a day, the same for everyone (UTC), three tries.
 - **training** and **sprint**: unlimited single matrices, or several against the clock.
 
-Vite + TypeScript, no framework, no backend; saves live in the browser. The repository and the storage keys keep the old name, `bypass`.
+Vite + TypeScript, no framework; saves live in the browser. Optional cloud save between devices: [cloud/README.md](cloud/README.md). The repository and the storage keys keep the old name, `bypass`.
 
 What is in the game: [docs/GAME_STATE.md](docs/GAME_STATE.md). Design rules and the idea bank: [docs/DESIGN.md](docs/DESIGN.md) (both in Polish).
 

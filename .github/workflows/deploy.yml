@@ -26,6 +26,8 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run build
+        env:
+          VITE_CLOUD: ${{ secrets.CLOUD_URL }} # a secret, because the logs are public; empty = no cloud save
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

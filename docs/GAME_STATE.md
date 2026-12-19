@@ -24,6 +24,7 @@
   - 3. SOC oznacza firmę zhakowaną i odblokowuje następną.
   - Po wygranej przycisk **Endless ›**: run leci dalej (iteracja 4, 5…), progi dalej rosną, łatki dalej przychodzą (jak w 3.), koniec przy pierwszym oblanym pokoju („Endless over”). Wygrana już się liczy; rekord to suma danych. Także w Rootkicie.
 - Zapis runu: checkpoint plus log akcji (replay). Jest też eksport i import save'a.
+- **Zapis w chmurze** („cloud save” pod grą, tylko gdy build ma `VITE_CLOUD`): jeden 20-znakowy kod przenosi cały zapis, razem z rozpoczętym runem. Gdy zmieniły się obie strony, gra pyta, którą zostawić. Kod: `src/cloud.ts`, `src/cloudUi.ts`, serwer i instrukcja w `cloud/`. ⚠ Gdy zapis może zawierać coś nowego (przedmiot, daemon, firma, pole `RunState`, `RUN_V`), podnieś `SAVE_V`; test pilnuje tylko list treści.
 - Na koniec runu jest podsumowanie (×quota przy każdym pokoju). Rekord to suma danych + czas, widoczny jako „best” na karcie firmy.
 - Wybór firmy: karuzela kart 3D. Następna zablokowana firma jest widoczna w pełni, dalsze jako „???”.
 

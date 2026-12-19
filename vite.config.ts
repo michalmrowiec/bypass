@@ -4,5 +4,6 @@ import { defineConfig } from 'vitest/config';
 export default defineConfig({
   base: '/bypass/',
   // Worktrees hold old copies of the tests and of the balance sim, which would write over this one's results.
-  test: { exclude: ['**/node_modules/**', '.claude/**'] },
+  // SQLite runs the cloud save server's real queries in its test; Node before 22.13 needs the flag.
+  test: { exclude: ['**/node_modules/**', '.claude/**'], execArgv: ['--experimental-sqlite'] },
 });

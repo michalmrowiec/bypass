@@ -1259,6 +1259,20 @@ button.chip:hover{border-color:var(--gold)}
 .savefile{margin:0;text-align:center;font-size:12px;color:var(--muted)}
 .savelink{background:none;border:0;padding:0;color:inherit;font:inherit;cursor:var(--hit);text-decoration:underline;text-underline-offset:3px}
 .savelink:hover,.savelink:focus-visible{color:var(--ink)}
+.cloud{width:min(560px,calc(100vw - 24px));padding:18px 20px;background:var(--panel);color:var(--ink);border:1px solid var(--line);font-size:13px}
+.cloud::backdrop{background:rgba(8,10,12,.74)}
+.cloud h2,.cloud h3{margin:0;font-size:16px;color:var(--mint)}
+.cloud h3{font-size:13px;color:var(--ink)}
+.cloud p{margin:10px 0}
+.cloud p:empty{display:none}
+.cloud .warn{color:var(--bad)}
+.cloud .row,.cloud .codeline{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.cloud .btn{border:1px solid var(--line);padding:6px 12px}
+.cloud .btn.go{color:var(--mint);border-color:var(--mint-dim)}
+.cloud input{flex:1;min-width:min(100%,27ch);background:var(--bg);color:var(--ink);border:1px solid var(--line);font:inherit;font-size:16px;padding:6px 8px} /* under 16px iOS zooms in */
+.cloud .sides{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}
+.cloud .sides section{display:flex;flex-direction:column;align-items:flex-start;gap:6px;padding:12px;border:1px solid var(--line)}
+.cloud .sides p{margin:0}
 /* Run briefing: art beside the text, stacked on narrow screens. */
 .brief{display:grid;grid-template-columns:180px 1fr;gap:20px;align-items:center;text-align:left}
 .brief p{margin:0 0 10px}

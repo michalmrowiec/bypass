@@ -75,10 +75,19 @@ export function dropRun(): void {
 // Backup file: every bypass:* key as stored, so clearing site data doesn't wipe progress.
 const PREFIX = 'bypass:';
 const ownKeys = () => Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i)!).filter((k) => k.startsWith(PREFIX));
-export function exportBackup(): string {
+export function backupData(): Record<string, string> {
   const data: Record<string, string> = {};
   try { for (const k of ownKeys()) data[k] = localStorage.getItem(k)!; } catch { /* ignore */ }
-  return JSON.stringify({ game: 'bypass', v: 1, data });
+  return data;
+}
+export const backupText = (data: Record<string, string>) => JSON.stringify({ game: 'bypass', v: 1, data });
+export const exportBackup = () => backupText(backupData());
+export function downloadBackup(text: string): void {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+  a.download = 'bypass-backup-' + utcDate() + '.json';
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
 // A user-picked file: only well-formed bypass:* JSON entries pass, anything else rejects the whole file.
 export function parseBackup(text: string): Record<string, string> | null {
@@ -92,11 +101,18 @@ export function parseBackup(text: string): Record<string, string> | null {
     return b.data;
   } catch { return null; }
 }
-// Writes the backup first and only then drops keys it lacks, so a failed write loses nothing old.
+// All or nothing: a failed write (full storage) puts the old save back.
 export function restoreBackup(data: Record<string, string>): boolean {
+  const old = backupData();
   try {
     for (const [k, v] of Object.entries(data)) localStorage.setItem(k, v);
     for (const k of ownKeys()) if (!(k in data)) localStorage.removeItem(k);
     return true;
-  } catch { return false; }
+  } catch {
+    try {
+      for (const k of ownKeys()) localStorage.removeItem(k); // frees the space the old save needs
+      for (const [k, v] of Object.entries(old)) localStorage.setItem(k, v);
+    } catch { /* ignore */ }
+    return false;
+  }
 }

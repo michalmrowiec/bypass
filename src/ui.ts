@@ -18,7 +18,7 @@ import {
   logEvent, dmnFile, bonusKey, shareSquares, PAYLOADS, payloadFor, payLevel, payEffect, payFile, payBase, COMPILE_EVERY, setHotkey, rechargeUps, UPS_BATTERY, migratePayloads, buyZip, pickZip, zipSold, ZIP_PRICE, entryOf, entriesOpen, entryKey, needsStartChoice, setBossIce, setMiner, minerIdle, canDisconnect, ZIP_PICKS, type PayloadId, type Company, type Entry, type Patch, type Preview, type DaemonId, type Effect, type IceId, type ItemId, type MatrixCtx, type RunState, type Score,
 } from './roguelike';
 import {
-  bestRun, breached, recordBreach, dayNumber, dropRun, exportBackup, firstResult, load, loadRun, parseBackup, recordBest, recordFirst, recordWin, restoreBackup, save, saveRun, setBreached, setWins, utcDate, wins,
+  bestRun, breached, recordBreach, dayNumber, downloadBackup, dropRun, exportBackup, firstResult, load, loadRun, parseBackup, recordBest, recordFirst, recordWin, restoreBackup, save, saveRun, setBreached, setWins, utcDate, wins,
 } from './storage';
 import { webglOk, type ZipCard } from './zip3d-api';
 import type { PackHandle } from './pack3d-api';
@@ -54,7 +54,7 @@ let endWhy = ''; // why a run matrix ended on its own
 type Act = { r: number; c: number; t?: Tool; a?: 1 } | { s: number; at?: number } | { b: number } | { d: 1 } | { w: 1 } | { x: 1 } | { m: 'pool' | 'idle' } | { k: TicketId; at?: [number, number] };
 type RunScreen = 'service' | 'intro' | 'matrix' | 'patch' | 'offer' | 'shop';
 interface SavedRun { v: number; R: RunState; screen: RunScreen; patch?: Patch; log: Act[] }
-const RUN_V = 2; // bump when RunState changes shape; older saves are dropped
+const RUN_V = 2; // bump when RunState changes shape; older saves are dropped. Bump SAVE_V (cloud.ts) too, also for a new field
 let cur: SavedRun | null = null, replaying = false;
 function checkpoint(screen: RunScreen) {
   cur = { v: RUN_V, R: structuredClone(R), screen, log: [] };
@@ -2865,13 +2865,7 @@ export function init() {
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && tk) { tk = null; render(); } });
   $('exitEnd').onchange = render;
   $('runPlanBtn').onclick = () => { if (planTimer) { stopPlan(); render(); } else runPlan(); };
-  $('exportSave').onclick = () => {
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(new Blob([exportBackup()], { type: 'application/json' }));
-    a.download = 'bypass-backup-' + utcDate() + '.json';
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-  };
+  $('exportSave').onclick = () => downloadBackup(exportBackup());
   $('importSave').onclick = () => $('importFile').click();
   $('importFile').onchange = async () => {
     const input = $('importFile') as HTMLInputElement, f = input.files?.[0];

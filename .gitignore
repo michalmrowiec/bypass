@@ -4,3 +4,4 @@ dist-itch
 bypass-itch.zip
 .notes/
 .env.itch
+.env.local
