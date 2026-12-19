@@ -14,7 +14,7 @@ import { cleanService, compileRules, cpuOf, blocksOf, regName, BLOCKS } from './
 import { editorHtml, mountEditor } from './serviceEditor';
 import {
   isServer, serverCap, serverVer, nextServer, ROOTKIT_NEEDS, buy, verOf, canExitRoom, exitRoom, exitCredit, EXIT_FULL_CREDIT, coverage, ROTATE_DATA, thumbData, prioId, firstTarget, PRIO_MULT, played, DAEMON_SLOTS, daemonSlots, DAEMONS, SLOTS_PER_CREDIT, IDLE_CAP, DATA_BY_LEN, finishMatrix, forSale, ITEMS, movePreview, newRunState, nextSection,
-  burnOf, COMPANIES, companyOpen, withDeck, isBoss, LOOPS, PATCH_COVER, PATCH_DOUBLE, overtimeCarry, quota, QUOTA_GROWTH, growthOf, baseQuota, ROOTKIT_QUOTA, revealed, roomIce, sections, ICE, nodeData, offerPacks, type DaemonPack, rerollCost, swapCost, swapDaemon, scopeOf, streakOf, rarityOf, BOUNTIES, bountySpots, bountyMet, travelledOf, claimReward, BOUNTY_STACKS, REWARDS, rewardText, type BountyId, type RewardId, restartMatrix, RACK_MAX, slotCost, rackFull, unitsOf, usedSlots, sellFor, sellValue, olderVersions, sell, canSell, buySlot, scoreMatrix, sectionMatrix, splitTarget, rotateTarget, canSnapshot, takeSnapshot, nextSeed, canSplit, SPLIT_MIN, stockShop, lockItem,
+  burnOf, COMPANIES, deckCo, roomsOf, companyOpen, withDeck, isBoss, LOOPS, PATCH_COVER, PATCH_DOUBLE, overtimeCarry, quota, QUOTA_GROWTH, growthOf, baseQuota, ROOTKIT_QUOTA, revealed, roomIce, sections, ICE, nodeData, offerPacks, type DaemonPack, rerollCost, swapCost, swapDaemon, scopeOf, streakOf, rarityOf, BOUNTIES, bountySpots, bountyMet, travelledOf, claimReward, BOUNTY_STACKS, REWARDS, rewardText, type BountyId, type RewardId, restartMatrix, RACK_MAX, slotCost, rackFull, unitsOf, usedSlots, sellFor, sellValue, olderVersions, sell, canSell, buySlot, scoreMatrix, sectionMatrix, splitTarget, rotateTarget, canSnapshot, takeSnapshot, nextSeed, canSplit, SPLIT_MIN, stockShop, lockItem,
   logEvent, dmnFile, bonusKey, shareSquares, PAYLOADS, payloadFor, payLevel, payEffect, payFile, payBase, COMPILE_EVERY, setHotkey, rechargeUps, UPS_BATTERY, migratePayloads, buyZip, pickZip, zipSold, ZIP_PRICE, entryOf, entriesOpen, entryKey, needsStartChoice, setBossIce, setMiner, minerIdle, canDisconnect, ZIP_PICKS, type PayloadId, type Company, type Entry, type Patch, type Preview, type DaemonId, type Effect, type IceId, type ItemId, type MatrixCtx, type RunState, type Score,
 } from './roguelike';
 import {
@@ -358,7 +358,7 @@ function render() {
       } else b.setAttribute('aria-disabled', 'true');
     } else if (!S.dealing && !offer.length && canPick(bd, r, c)) {
       b.classList.add('ok');
-      b.setAttribute('aria-label', 'Pick ' + (v.hidden ? 'an encrypted code' : v.code + (v.alt ? ' or ' + v.alt : '')) + (v.tags.includes('trap') ? ' (honeypot)' : '') + (port ? ' (port ' + portTag(port) + ')' : '') + ' at row ' + (r + 1) + ' column ' + (c + 1));
+      b.setAttribute('aria-label', 'Pick ' + (v.hidden ? 'an encrypted code' : v.code + (v.alt ? ' or ' + v.alt : '')) + (v.tags.includes('trap') ? ' (honeypot)' : '') + (v.tags.includes('zip') ? ' (compressed)' : '') + (port ? ' (port ' + portTag(port) + ')' : '') + ' at row ' + (r + 1) + ' column ' + (c + 1));
       // An armed Wildcard only places **, so no code to choose.
       b.onclick = v.alt && armed !== 'wild' ? dualClick(b, v.code, v.alt, (alt) => choose(r, c, alt)) : () => choose(r, c);
     } else {
@@ -444,7 +444,7 @@ function render() {
   // Run: slots from bought items are dashed; the ones Throttle takes away stay on show, locked.
   const run = S.mode === 'run';
   const thr = run && roomIce(R).includes('throttle') ? 1 : 0;
-  const bought = run ? sectionMatrix(R.section, R.items, R.company).slack : 0;
+  const bought = run ? sectionMatrix(R.section, R.items, R.company, R.shaped).slack : 0;
   for (let i = 0; i < l + thr; i++) {
     const s = document.createElement('div');
     if (i >= l) {
@@ -995,11 +995,11 @@ const ware = (id: ItemId, tag: string, foot: string, cls = '') => {
 const shelfFull = (id: ItemId) => ('ticket' in ITEMS[id] ? (R.tickets?.length ?? 0) >= TICKETS_MAX : rackFull(R, id));
 function deckTab() {
   const d = R.deck ?? [], tickets = (Object.keys(ITEMS) as ItemId[]).filter((id) => 'ticket' in ITEMS[id]);
-  // Every token on its own: an upgraded one shows its mods the way its cell does (dashed: compressed, ring: port, second code, sleeper pot).
+  // Every token on its own: an upgraded one shows its mods the way its cell does (>arrows<: compressed, ring: port, second code, s+N: sleeper pot).
   const tok = (t: Token) => "<span class='dkt" + t.mods.map((m) => ' m-' + m).join('') + "'" + (t.mods.length ? " data-tip='" + t.mods.map((m) => (m === 'zip' ? 'compressed' : m === 'dual' ? 'dual: ' + t.code + ' or ' + t.alt : m === 'sleep' ? 'sleeper: +' + (t.pot ?? 0) + ' data so far' : 'port')).join(' · ') + "'" : '') + '>'
-    + t.code + (t.mods.includes('dual') ? '<small>/' + t.alt + '</small>' : '') + (t.mods.includes('sleep') ? "<small class='dkpot'>+" + (t.pot ?? 0) + '</small>' : '') + '</span>';
+    + (t.mods.includes('zip') ? '&gt;' : '') + t.code + (t.mods.includes('dual') ? '<small>/' + t.alt + '</small>' : '') + (t.mods.includes('zip') ? '&lt;' : '') + (t.mods.includes('sleep') ? "<small class='dkpot'>s+" + (t.pot ?? 0) + '</small>' : '') + '</span>';
   const deck = !d.length ? "<p class='meta'>No deck in this run: the Deck mode and Rootkit deal every matrix from one</p>"
-    : "<p class='meta'>" + d.length + ' tokens · floor ' + deckFloor(COMPANIES[R.company]) + " · each matrix deals one token per cell; when the deck runs short, cells stay empty</p><div class='dklist'>"
+    : "<p class='meta'>" + d.length + ' tokens · floor ' + deckFloor(deckCo(R)) + " · each matrix deals one token per cell; when the deck runs short, cells stay empty</p><div class='dklist'>"
       + [...new Set(d.map((t) => t.code))].map((c) => { const all = d.filter((t) => t.code === c).sort((a, b) => b.mods.length - a.mods.length); // upgraded ones first
         return "<div class='dkrow'><div class='dktoks'>" + all.map(tok).join('') + "</div><span class='dkn'>" + all.length + '</span></div>'; }).join('') + '</div>';
   return deck + "<h3 class='catsec'>tickets</h3><p class='meta'>" + tickets.length + ' tickets · on the shop shelf, kept in a stash of ' + TICKETS_MAX + ' (you hold ' + (R.tickets?.length ?? 0)
@@ -1648,7 +1648,7 @@ const firmCard = (co: Company | undefined, i: number) => {
   // ICE no earlier company had.
   const known = COMPANIES.slice(0, i).flatMap((c) => [...c.ice, ...c.patches, ...(c.always ?? [])]), fresh = co && i ? [...co.ice, ...co.patches].filter((id) => !known.includes(id)) : [];
   const back = co ? face('back', '<b>' + co.name + "</b><table class='frooms'><tr><th>room</th><th>size</th><th>matrices</th><th>quota</th></tr>"
-    + co.sections.map((s) => '<tr><td>' + s.name + (s.ice ? ' ' + iceTags(s.ice) : '') + '</td><td>' + roomSize(s.size) + '</td><td>' + s.matrices + '</td><td>' + Math.round(baseQuota({ mode: runMode }, s.quota) / 5) * 5 + '</td></tr>').join('')
+    + roomsOf(i, deckRun).map((s) => '<tr><td>' + s.name + (s.ice ? ' ' + iceTags(s.ice) : '') + '</td><td>' + roomSize(s.size) + '</td><td>' + s.matrices + '</td><td>' + Math.round(baseQuota({ mode: runMode }, s.quota) / 5) * 5 + '</td></tr>').join('')
     + "</table><p class='meta'>" + LOOPS + ' iterations, quotas ×' + (runMode ? ROOTKIT_QUOTA.growth : QUOTA_GROWTH) + ' each</p>'
     + (co.always ? "<p class='meta'>in every room:<br>" + iceTags(co.always) + '</p>' : '')
     + "<p class='meta'>boss ICE, one per run:<br>" + iceTags(co.ice, fresh) + '</p>' + "<p class='meta'>patches between iterations:<br>" + iceTags(co.patches, fresh) + '</p>'
@@ -1669,7 +1669,7 @@ function showMap(co: Company, seed: number, back: Mode) {
   showResult(true, '<h2>' + co.name + " · map</h2><p class='meta'>" + (co.always ? 'every room: ' + iceTags(co.always) + '<br>' : '')
     + 'boss ICE, one per run: ' + iceTags(co.ice) + '<br>patch pool: ' + iceTags(co.patches) + '</p>'
     + Array.from({ length: LOOPS }, (_, l) => "<h3 class='mapIt'>iteration " + (l + 1) + " <span class='meta'>· " + patchNote(l) + "</span></h3><div class='steplist'>"
-      + co.sections.map((sec, i) => "<div class='step done'><span class='sname'>" + sec.name + (i === last ? " <span class='mapBoss'>boss</span>" : '') + (sec.ice ? ' ' + iceTags(sec.ice) : '')
+      + roomsOf(COMPANIES.indexOf(co), deckRun).map((sec, i) => "<div class='step done'><span class='sname'>" + sec.name + (i === last ? " <span class='mapBoss'>boss</span>" : '') + (sec.ice ? ' ' + iceTags(sec.ice) : '')
         + "</span><span class='squota'>quota " + Math.round((sec.quota * QUOTA_GROWTH ** l) / 5) * 5 + "</span><div class='boxes'>" + Array.from({ length: sec.matrices }, () => "<span class='box'>" + roomSize(sec.size) + '</span>').join('') + '</div></div>')
         .join("<span class='sarrow' aria-hidden='true'>›</span>") + '</div>').join('')
     + "<div class='row'><button class='btn' id='mapBack'>‹ Back</button></div>");

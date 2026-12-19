@@ -183,7 +183,23 @@ export const companyOpen = (breached: string[], i: number) => i === 0 || !!COMPA
 // Entries open: the default plus one per counted win (see winUnlocks in ui.ts). Records of the default entry keep the company's own key.
 export const entriesOpen = (wins: number) => Math.min(3, 1 + wins);
 export const entryKey = (co: Company, entryId: string) => (entryId === co.entries[0].id ? co.id : co.id + '/' + entryId);
-export const sections = (s: RunState) => COMPANIES[s.company].sections;
+// Deck mode: ports and Dual cells come only from the player's tokens, so these rooms stand out by their shape alone.
+const DECK_ROOMS: Record<string, { brief: string; mask?: string[] }> = {
+  'ashgrove/Archive': { brief: 'Thirty years of settlements on paper and their digital twin: two stacks, one corridor between them.', mask: ['..##..', '..##..', '......', '......', '..##..', '..##..'] },
+  'argus/Call Center': { brief: 'Headsets, ticket queues and a shared login, on a floor built like a horseshoe.', mask: ['..##..', '..##..', '..##..', '......', '......', '......'] },
+  'argus/Switching': { brief: 'Two switch racks that route every call in the region, set one step apart and patched where they meet.', mask: ['....##', '....##', '......', '......', '##....', '##....'] },
+  'loopline/Circle Line': { brief: 'The loop line: every track runs around the depot in the middle.', mask: ['......', '......', '..##..', '..##..', '......', '......'] },
+  'loopline/Tunnels': { brief: 'Service tunnels behind the platforms: half the map is solid rock.' },
+  'loopline/Interchange': { brief: 'A long line where everyone changes trains, and nobody finds the exit.' },
+  'loopline/SOC': { brief: 'Line control: two long trains on one long board.' },
+};
+const SHAPED = COMPANIES.map((co) => co.sections.map((x): Section => {
+  const d = DECK_ROOMS[co.id + '/' + x.name];
+  return d ? { ...x, brief: d.brief, size: { ...x.size, ports: undefined, solo: undefined, dual: undefined, ...(d.mask && { n: d.mask.length, mask: d.mask }) } } : x;
+}));
+export const roomsOf = (company: number, shaped?: boolean) => (shaped ? SHAPED[company] : COMPANIES[company].sections);
+export const sections = (s: { company: number; shaped?: boolean }) => roomsOf(s.company, s.shaped);
+export const deckCo = (s: { company: number; shaped?: boolean }) => ({ codes: COMPANIES[s.company].codes, sections: sections(s) });
 // An unknown or missing id (saves from before entries) plays the default entry.
 export const entryOf = (s: { company: number; entry?: string }): Entry => {
   const all = COMPANIES[s.company].entries;
@@ -279,8 +295,8 @@ export const EXIT_FULL_CREDIT = 3; // same, once a matrix in the room uploaded e
 export const exitCredit = (s: RunState) => (s.roomFull ? EXIT_FULL_CREDIT : EXIT_CREDIT);
 
 // Run buffers have no spare slots of their own; shop items add buffer, links and shorter targets.
-export function sectionMatrix(section: number, items: ItemId[] = [], company = 0): Size {
-  const size = COMPANIES[company].sections[section].size;
+export function sectionMatrix(section: number, items: ItemId[] = [], company = 0, shaped?: boolean): Size {
+  const size = roomsOf(company, shaped)[section].size;
   const has = (id: ItemId) => items.includes(id);
   const lens = [...size.lens];
   let slack = has('buffer2') ? 2 : has('buffer1') ? 1 : 0;
@@ -295,6 +311,7 @@ export interface RunState {
   mode?: 'rootkit'; // missing = Contract
   deck?: Token[]; // the run's code tokens: Deck mode and Rootkit; a Contract run has none and deals the classic way
   tickets?: TicketId[];
+  shaped?: boolean; // Deck mode rooms without ports and Dual cells; missing on a Deck run from before them, which keeps its rooms
   endless?: boolean; // won, and goes on past the last iteration until a room fails
   service?: Service; // Rootkit: the program on the server
   svcKept?: Kept; // Rootkit: its safes, until the room ends
@@ -367,7 +384,7 @@ export function newRunState(seed: number, company = 0, entry?: string, mode?: 'r
   const e = entryOf({ company, entry }), items: ItemId[] = [...(mode ? ['server1' as const] : []), ...(e.startItems ?? [])];
   return {
     seed, company, entry: e.id, items, restarts: restartsFor({ items }), payLevels: { ...e.payLevels }, loop: 0, patches: [], matrix: 0, section: 0, data: 0, scores: rooms.map(() => []), credits: 0, earned: [], daemons: [], stacks: {}, rack: rackBase({ mode }), shelf: [], rerolls: 0, bonusHits: [],
-    ...(deck && { deck: newDeck(COMPANIES[company]), tickets: [] }),
+    ...(deck && { deck: newDeck(deckCo({ company, shaped: !mode })), tickets: [], ...(!mode && { shaped: true }) }),
     ice: ice[Math.floor(rng(hashStr(seed + '/ice'))() * ice.length)],
     ...(mode && { mode, service: { stacks: [], links: [] } }),
   };
@@ -915,7 +932,7 @@ export function finishMatrix(s: RunState, ctx: MatrixCtx, disconnected: boolean)
   // Sleepers: the ones on the route of a matrix with an upload were paid and start over, the rest grow.
   const paid = facts(ctx).done.length ? sleepersPaid(ctx, s) : [];
   s.deck?.forEach((t, i) => { if (t.mods.includes('sleep')) t.pot = paid.includes(i) ? 0 : (t.pot ?? 0) + SLEEP_DATA * ctx.path.length; });
-  if (s.deck && ctx.slots && facts(ctx).done.length) settleSlots(s.deck, ctx.slots, deckFloor(COMPANIES[s.company]));
+  if (s.deck && ctx.slots && facts(ctx).done.length) settleSlots(s.deck, ctx.slots, deckFloor(deckCo(s)));
   if (ctx.svc?.cash) earn(s, 'service', ctx.svc.cash);
   const met = !!ctx.bounty && bountyMet(ctx.bounty, ctx);
   if (facts(ctx).all) { earn(s, 'every target uploaded', FULL_CREDIT); s.roomFull = true; }
@@ -1514,7 +1531,7 @@ const startsWell = (p: Puzzle, c: number, burn?: number) => {
 // The run's matrix for a seed: the room's size with the items, plus the room's ICE rules.
 export function dealRunMatrix(seed: number, s: RunState): Puzzle {
   const rules = roomIce(s);
-  let size = sectionMatrix(s.section, s.items, s.company);
+  let size = sectionMatrix(s.section, s.items, s.company, s.shaped);
   // Later iterations: the longest target gets one code more (the buffer follows).
   if (s.loop) { const lens = [...size.lens]; lens[lens.indexOf(Math.max(...lens))]++; size = { ...size, lens }; }
   if (rules.includes('throttle')) size = { ...size, slack: size.slack - 1 };
@@ -1547,7 +1564,7 @@ export function dealRunMatrix(seed: number, s: RunState): Puzzle {
 // A Rootkit save from before the deck gets a fresh one (its current matrix then restarts, since the deal changes).
 export function withDeck(s: RunState): boolean {
   if (s.deck || s.mode !== 'rootkit') return false;
-  s.deck = newDeck(COMPANIES[s.company]);
+  s.deck = newDeck(deckCo(s));
   s.tickets = [];
   return true;
 }

@@ -2,8 +2,8 @@
 import { describe, expect, it } from 'vitest';
 import { deckFloor, drawHand, newDeck, settleSlots, useTicket } from './deck';
 import { BLOCK, generate, hashStr } from './generator';
-import { newRun } from './game';
-import { buy, COMPANIES, forSale, slotCost, newRunState as contractRun, dealRunMatrix, finishMatrix, newRunState, scoreMatrix, sectionMatrix, withDeck, type MatrixCtx, type RunState } from './roguelike';
+import { contains, newRun } from './game';
+import { buy, COMPANIES, deckCo, planBuf, sections, forSale, slotCost, newRunState as contractRun, dealRunMatrix, finishMatrix, newRunState, scoreMatrix, sectionMatrix, withDeck, type MatrixCtx, type RunState } from './roguelike';
 import { applyPick, cellView, dealBoard, type Board } from './matrix';
 import { canComplete } from './solver';
 
@@ -98,7 +98,26 @@ describe('run deals from the deck', () => {
     expect(p.ports!.length).toBeGreaterThan(0);
     const [[r, c]] = p.ports!.at(-1)!;
     expect(s.deck[p.tok![r + ',' + c]].mods).toContain('port');
-    for (const [k, i] of Object.entries(p.tok!)) if (s.deck[i].mods.includes('dual') && !p.ports!.some((pr) => pr.some(([y, x]) => y + ',' + x === k))) expect(p.alt![k]).toBe(s.deck[i].alt);
+    for (const [k, i] of Object.entries(p.tok!)) if (s.deck[i].mods.includes('dual')) expect(p.alt![k]).toBe(s.deck[i].alt);
+  });
+
+  it('a token with every upgrade keeps them all on the board, second code included', () => {
+    const s = deckRun(4);
+    s.deck = s.deck!.map((t) => ({ ...t, mods: ['zip', 'dual', 'port', 'sleep'] as const, alt: s.deck!.find((x) => x.code !== t.code)!.code })).map((t) => ({ ...t, mods: [...t.mods] }));
+    const b = dealBoard(3, s), [r, c] = b.puzzle.ports![0][0], v = cellView(b, r, c);
+    expect([v.alt, v.cls.includes('port'), v.tags.includes('zip'), v.pot]).toEqual([s.deck[b.puzzle.tok![r + ',' + c]].alt, true, true, 0]);
+    expect(canComplete(newRun(), b.puzzle)).toBe(true);
+  });
+
+  it('Deck mode rooms have no ports or Dual cells of their own; Contract, Rootkit and older Deck runs keep theirs', () => {
+    COMPANIES.forEach((co, ci) => {
+      if (co.dev) return;
+      sections(deckRun(1, ci)).forEach((x, i) => {
+        expect([x.size.ports, x.size.dual]).toEqual([undefined, undefined]);
+        for (const sd of [1, 2, 3]) { const p = dealRunMatrix(sd, { ...deckRun(sd, ci), section: i }); expect([p.ports, p.alt, p.targets.every((g) => contains(planBuf(p), g))]).toEqual([undefined, undefined, true]); }
+      });
+      for (const s of [contractRun(1, ci), contractRun(1, ci, undefined, 'rootkit'), { ...deckRun(1, ci), shaped: undefined }]) expect(sections(s)).toBe(co.sections);
+    });
   });
 
   it('a port token is an ordinary token where ports cannot go', () => {
@@ -109,7 +128,7 @@ describe('run deals from the deck', () => {
 
   it('every room of every company deals from a full, a floor-sized, an all-port and a one-code-heavy deck', () => {
     COMPANIES.forEach((co, ci) => co.sections.forEach((_, sec) => {
-      const full = newDeck(co), decks = [full, full.slice(0, deckFloor(co)), full.map((t) => ({ ...t, mods: ['port' as const] })),
+      const own = deckCo(deckRun(1, ci)), full = newDeck(own), decks = [full, full.slice(0, deckFloor(own)), full.map((t) => ({ ...t, mods: ['port' as const] })),
         [...full.filter((t) => t.code === co.codes[0]), ...co.codes.slice(1).map((code) => ({ code, mods: [] }))]];
       for (const deck of decks) for (const sd of [1, 2]) {
         const s: RunState = { ...deckRun(sd, ci), section: sec, deck, loop: sd - 1 }, p = dealRunMatrix(sd, s);

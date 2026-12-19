@@ -30,7 +30,7 @@ export function drawHand(seed: number, deck: Token[], n: number): number[] {
 }
 
 // Puts the hand's tokens on the cells of their code: port tokens first, on the first end of the last pairs.
-// Dual tokens bring their second code (not on a port). Cells without a token of their code stay bare.
+// Dual tokens bring their second code. Cells without a token of their code stay bare.
 export function mapTokens(p: Puzzle, hand: number[], deck: Token[], portToks: number[] = []): Record<string, number> {
   const tok: Record<string, number> = {}, ports = p.ports ?? [];
   ports.slice(ports.length - portToks.length).forEach(([[y, x]], k) => { if (p.grid[y][x] === deck[portToks[k]].code) tok[y + ',' + x] = portToks[k]; });
@@ -43,8 +43,7 @@ export function mapTokens(p: Puzzle, hand: number[], deck: Token[], portToks: nu
     if (i !== undefined) tok[k] = i;
   }));
   for (const [k, i] of Object.entries(tok)) {
-    const [y, x] = k.split(',').map(Number);
-    if (deck[i].mods.includes('dual') && deck[i].alt && !partner(p, y, x)) (p.alt ??= {})[k] = deck[i].alt!;
+    if (deck[i].mods.includes('dual') && deck[i].alt) (p.alt ??= {})[k] = deck[i].alt!;
   }
   return tok;
 }
@@ -62,7 +61,7 @@ export function useTicket(b: Board, s: RunState, id: TicketId, cell?: [number, n
     if (mod === 'dual') {
       const other = [...new Set(deck.map((x) => x.code))].filter((c) => c !== t.code);
       t.alt = other[Math.floor(rng(hashStr(salt + '/dual/' + i))() * other.length)];
-      if (!partner(b.puzzle, cell![0], cell![1])) (b.puzzle.alt ??= {})[k!] = t.alt;
+      (b.puzzle.alt ??= {})[k!] = t.alt;
     }
     t.mods.push(mod);
     if (mod === 'port') openPort(b, cell!, rng(hashStr(salt + '/port/' + i)));

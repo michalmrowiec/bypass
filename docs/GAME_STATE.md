@@ -147,10 +147,12 @@ Pełne opisy są w `DAEMONS` w `src/roguelike.ts`.
 - Każda matryca **losuje rękę** bez zwracania: tyle żetonów, ile plansza ma pól, i generator układa planszę z tych kodów (trasa i targety też). Gdy talia jest mniejsza od planszy, brakujące pola są **puste** (dziury poza trasą, nigdy cały rząd czy kolumna).
 - **Podłoga talii** `⌈0,8 × największa plansza⌉` (Kestrel 40, Meridian 52): niszczarka nie zejdzie niżej i zawsze zostają ≥2 różne kody.
 - Ulepszenia żetonu (na stałe, do końca runu):
-  - **Compressed**: pick nie zabiera slotu bufora (bufor +1). Na polu przerywana cyjanowa ramka.
+  - **Compressed**: pick nie zabiera slotu bufora (bufor +1). Na polu cyjanowe strzałki przy kodzie: `>C9<`.
   - **Dual**: drugi kod do wyboru, stały dla żetonu.
   - **Port**: żeton to jeden koniec pary portów w tej samej matrycy; bilecik Tunnel otwiera parę od razu (drugi koniec losowo, tak żeby plansza dalej była do przejścia). Najwyżej 3 pary; nie w pokojach z Firewall, Corruption albo Conveyor.
-  - **Sleeper**: zbiera +2 danych za każdy pick w każdej matrycy; na trasie matrycy z wgraniem wypłaca całość (linia „deck” w rachunku) i zaczyna od 0. Pula widoczna na polu („z+N”).
+  - **Sleeper**: zbiera +2 danych za każdy pick w każdej matrycy; na trasie matrycy z wgraniem wypłaca całość (linia „deck” w rachunku) i zaczyna od 0. Pula widoczna w rogu pola („s+N”).
+- Ulepszenia **łączą się** na jednym żetonie („pro” kody) i każde ma własne miejsce na polu: strzałki przy kodzie, „s+N” w lewym górnym rogu, skos Duala, ramka portu. Clone kopiuje komplet.
+- **Pokoje trybu Deck nie mają własnych portów ani pól Dual** (te są tylko z żetonów) i różnią się kształtem: Archive = H, Call Center = podkowa, Switching = dwa przesunięte bloki, Circle Line = pierścień; Tunnels, Interchange i SOC Loopline zachowują kształt. Contract i Rootkit bez zmian; run Deck zaczęty wcześniej kończy na starych pokojach (`RunState.shaped`).
 - **Bileciki** (półka sklepu, zamiast modułu; schowek max 3, nie zajmują racka): Compress / Fork (Dual) / Tunnel (Port) / Sleeper ($2): wybierasz pole z żetonem; Clone / Shred ($1) oznaczają losowy slot bufora, a po matrycy z wgraniem kod z tego slotu dostaje kopię albo wypada z talii. Używane tylko przed pierwszym pickiem; rząd przycisków pod buforem, Esc rozbraja.
 - Plansza z talii jest trochę trudniejsza (trasa zużywa z ręki kody potrzebne do targetów: ok. 17% pól z najczęstszym potrzebnym kodem zamiast 20%), więc w trybie Deck slot racka kosztuje $1 mniej.
 - Katalog ma zakładkę **deck**: liczba żetonów per kod, ulepszone żetony, podłoga, trzymane bileciki.
