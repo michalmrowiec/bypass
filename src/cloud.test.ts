@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 // @ts-expect-error plain JS, pasted into the Cloudflare dashboard as it is
 import worker from '../cloud/worker.js';
 import schema from '../cloud/schema.sql?raw';
-import { cleanCode, connect, deleteCloud, disconnect, keepCloud, keepLocal, link, SAVE_V, showCode, sync, turnOn, type Data } from './cloud';
+import { cleanCode, connect, deleteCloud, dirty, disconnect, keepCloud, keepLocal, link, SAVE_V, showCode, sync, turnOn, type Data } from './cloud';
 import { hashStr } from './generator';
 import { COMPANIES, DAEMONS, ICE, ITEMS, PAYLOADS } from './roguelike';
 import { BLOCKS } from './service';
@@ -107,7 +107,9 @@ describe('sync', () => {
     await pair();
     expect(backupData()).toEqual(A);
     localStorage.setItem('bypass:run', '{"v":2,"log":[{"r":0,"c":1}]}');
+    expect(dirty()).toBe(true);
     expect(await sync(false)).toEqual({ s: 'ok' });
+    expect(dirty()).toBe(false);
     on(pc);
     expect(await sync(true)).toEqual({ s: 'reload' });
     expect(localStorage.getItem('bypass:run')).toContain('"c":1');

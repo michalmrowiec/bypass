@@ -78,6 +78,9 @@ function settle(code: string, r: { status: number; body: Remote }): Result {
   return clean ? adopt(code, remote) : { s: 'choose', code, remote };
 }
 
+// Something here is not in the cloud yet.
+export const dirty = () => { const l = link(); return !!l && local() !== l.synced; };
+
 // pull: also ask the cloud when nothing changed here.
 export const sync = (pull: boolean) => run(async () => {
   const l = link();

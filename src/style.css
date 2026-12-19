@@ -1259,6 +1259,12 @@ button.chip:hover{border-color:var(--gold)}
 .savefile{margin:0;text-align:center;font-size:12px;color:var(--muted)}
 .savelink{background:none;border:0;padding:0;color:inherit;font:inherit;cursor:var(--hit);text-decoration:underline;text-underline-offset:3px}
 .savelink:hover,.savelink:focus-visible{color:var(--ink)}
+.bar{position:relative}
+.cloudbtn{display:inline-flex;align-items:center;gap:6px}
+.cloudbtn svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.cloudbtn:not([data-s=ok]) .tick{display:none}
+:is(.cloudbtn,#cState)[data-s=ok]{color:var(--mint)}
+:is(.cloudbtn,#cState):is([data-s=offline],[data-s=choose],[data-s=old]){color:var(--bad)}
 .cloud{width:min(560px,calc(100vw - 24px));padding:18px 20px;background:var(--panel);color:var(--ink);border:1px solid var(--line);font-size:13px}
 .cloud::backdrop{background:rgba(8,10,12,.74)}
 .cloud h2,.cloud h3{margin:0;font-size:16px;color:var(--mint)}
