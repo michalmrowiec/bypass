@@ -281,20 +281,28 @@ export async function mountPack3d(host: HTMLElement, view: PackView, opts: PackO
   const cam = new THREE.PerspectiveCamera(30, 1, 1, 8000);
   const cards = view.rars.map((rar, i) => makeCard(i, v, rar));
   const holo = [], pk = buildCase(v, cards, holo); scene.add(pk.g);
-  let state = 'sealed', t0 = 0, raf = 0, w = 0, h = 0, s1 = 1, tx = 0, ty = 0, cx = 0, cy = 0, lastMove = -1e9, nextAt = 0;
+  let state = 'sealed', t0 = 0, raf = 0, w = 0, h = 0, s1 = 1, rowH = H, tx = 0, ty = 0, cx = 0, cy = 0, lastMove = -1e9, nextAt = 0;
   const GAP = 14, SPIN = new THREE.Quaternion(), XA = new THREE.Vector3(1, 0, 0), QB = new THREE.Quaternion().setFromAxisAngle(XA, Math.PI);
-  const slotY = (i) => ((cards.length - 1) / 2 - i) * (H * s1 + GAP);
+  const slotY = (i) => ((cards.length - 1) / 2 - i) * (rowH + GAP);
+  // Phones: the 2D cards keep their text size and grow taller instead, so the rows (and the stage) follow the tallest one.
+  const measure = () => {
+    const p = document.createElement('div'); p.style.cssText = 'position:absolute;visibility:hidden;width:' + W * s1 + 'px'; p.innerHTML = cards.map((c) => opts.card(c.i)).join(''); dom.appendChild(p);
+    rowH = Math.max(H, ...[...p.children].map((e) => e.offsetHeight)); p.remove();
+    host.style.height = Math.max(440, cards.length * (rowH + GAP) + GAP) + 'px';
+  };
   const size = () => {
+    s1 = Math.min(1, (host.clientWidth - 24) / W); rowH = H;
+    if (s1 < 1 && state !== 'sealed') measure(); else host.style.height = '';
     w = host.clientWidth; h = host.clientHeight;
     // a fixed camera distance (the open stage's) keeps the perspective mild in a short sealed slot; the fov keeps 1 world unit = 1 px at z = 0
     R3.setSize(w, h, false); cam.aspect = w / h; cam.fov = 2 * Math.atan(h / 2 / CAMD) * 180 / Math.PI; cam.position.set(0, 0, CAMD); cam.updateProjectionMatrix();
-    s1 = Math.min(1, (w - 24) / W); pk.g.scale.setScalar(.6 * Math.min(1, w / 620));
+    pk.g.scale.setScalar(Math.min(.6, w * .9 / CWD));
     cards.forEach((c) => c.dom && place(c));
   };
   // Hand a card over to the game's own 2D card at the same spot, edge-on mid-flip: it finishes the turn and plays its reveal.
-  function place(c) { const el = c.dom; el.style.transform = 'scale(' + s1 + ')'; el.style.left = (w - W * s1) / 2 + 'px'; el.style.top = h / 2 - slotY(c.i) - el.offsetHeight * s1 / 2 + 'px'; }
+  function place(c) { const el = c.dom; el.style.width = W * s1 + 'px'; el.style.minHeight = rowH + 'px'; el.style.left = (w - W * s1) / 2 + 'px'; el.style.top = h / 2 - slotY(c.i) - el.offsetHeight / 2 + 'px'; }
   function toDom(c, flip = true) {
-    const el = document.createElement('div'); el.className = 'pk3card'; el.style.width = W + 'px'; el.style.minHeight = H + 'px';
+    const el = document.createElement('div'); el.className = 'pk3card';
     el.innerHTML = opts.card(c.i); dom.appendChild(el); c.dom = el; place(c); c.m.visible = false;
     const d = el.querySelector('.dcard');
     if (flip) { d.style.transition = 'none'; d.style.setProperty('--rx', '-90deg'); void d.offsetWidth; d.style.transition = ''; d.style.setProperty('--rx', '0deg'); }
@@ -314,7 +322,7 @@ export async function mountPack3d(host: HTMLElement, view: PackView, opts: PackO
   };
   const open = () => {
     if (state !== 'sealed') return;
-    state = 'opening'; t0 = performance.now(); R3.domElement.style.cursor = '';
+    state = 'opening'; t0 = performance.now(); R3.domElement.style.cursor = ''; size();
     opts.log('$ tar -xzf <b>' + view.name + '</b> · breaking the seal…');
     if (!opts.animate) settle();
   };

@@ -1241,15 +1241,20 @@ button.chip:hover{border-color:var(--gold)}
 .tally b{font-size:24px;font-weight:700;color:var(--ink);line-height:1}
 .tally b.met{color:var(--mint)}
 .tally .goal{font-size:14px;color:var(--muted)}
-#steps .credits{position:absolute;top:10px;right:16px;z-index:1;margin:0;font-size:12px;color:var(--gold)}
-/* Wide layout: keep the rooms clear of the credits in the top-right corner (many-room companies wrap sooner). */
-@media (min-width:1280px){#steps .steplist{padding-right:110px}}
-/* Below the wide run layout the rooms reach the top-right corner, so credits sit right above the data tally. */
+/* Credits and the data tally share the bottom line of the contract pane. */
+#steps .credits{position:absolute;left:16px;bottom:15px;z-index:1;margin:0;font-size:12px;color:var(--gold)}
+/* The run's rooms: equal tiles in one line, each with its name and ICE, data/quota and a box per matrix. */
+#steps .steplist{flex-wrap:nowrap;align-items:stretch;gap:8px}
+#steps .coTag{flex:none}
+#steps .step{flex:1 1 0;min-width:0;grid-template-columns:minmax(0,1fr);gap:4px;align-content:space-between}
+#steps .squota{text-align:left;font-size:12px;color:color-mix(in srgb,var(--ink) 75%,var(--muted))}
+#steps .box{flex:1;min-width:0;height:20px;padding:0}
+/* Below the wide layout the company gets its own line above the tiles. */
 @media (max-width:1279px){
-  #steps{display:flex;flex-direction:column}
-  #steps .credits{position:static;order:1;margin-top:8px;text-align:right}
-  #steps .credits:empty{display:none}
-  #steps .tally{order:2;margin-top:2px}
+  #steps .steplist{flex-wrap:wrap}
+  #steps .coTag{flex:1 0 100%;margin:0}
+  #steps .coTag .flogo{width:26px;height:26px}
+  #steps .coTag span{flex-flow:row wrap;gap:0 10px;align-items:baseline}
 }
 .unit.bay{justify-content:center;background:#0c0e10;border:1px dashed #262d32;box-shadow:inset 0 3px 8px rgba(0,0,0,.6)}
 .unit.bay span{font-size:10px;letter-spacing:.08em;color:#3a444b}
@@ -1404,8 +1409,9 @@ button.icebtn:hover .iceRule,button.icebtn:focus-visible .iceRule{background:col
 .pk3gl{position:absolute;inset:0;width:100%;height:100%;animation:pk3in .25s ease-out}
 @keyframes pk3in{from{opacity:0}}
 .pk3dom{position:absolute;inset:0;pointer-events:none}
-.pk3card{position:absolute;display:flex;pointer-events:auto;transform-origin:0 0}
+.pk3card{position:absolute;display:flex;pointer-events:auto}
 .pk3card .dslot{flex:1}
+.pk3card .dmain{align-self:flex-start}
 /* Classic style (or no WebGL): flat packs in the family colours and textures, two families side by side. */
 .packbtn{position:relative;display:flex;flex-direction:column;gap:2px;padding:14px 16px;overflow:hidden;text-align:left;font:inherit;color:var(--ink);cursor:var(--hit);
   background:var(--panel);border:1px solid var(--line)}
@@ -1508,7 +1514,7 @@ button.slot:is(:hover,:focus-visible){background:color-mix(in srgb,var(--cyan) 2
 .dkt.m-keep{text-decoration:underline 2px var(--boost);text-underline-offset:3px}
 .dkt .dkpot{color:var(--data);opacity:1}
 
-/* Phones: tighter frames and the rooms in one row to swipe, so the matrix, buffer and targets fit one screen. */
+/* Phones: tighter frames and the rooms as small tiles, so the matrix, buffer and targets fit one screen. */
 @media (max-width:760px){
   body{padding-left:max(8px,env(safe-area-inset-left,0px));padding-right:max(8px,env(safe-area-inset-right,0px));padding-block:8px 32px}
   .wrap,.board,.side{gap:16px}
@@ -1522,11 +1528,17 @@ button.slot:is(:hover,:focus-visible){background:color-mix(in srgb,var(--cyan) 2
   .wrap:has(#steps:not([hidden])) #meta{display:none} /* the contract pane says the same */
   .bar .modes{flex:1 1 100%;flex-wrap:nowrap}
   .bar .modes .btn{flex:1 1 auto;min-height:34px;padding:3px 4px}
-  #steps .steplist{flex-wrap:nowrap;gap:6px;overflow-x:auto;scrollbar-width:none}
-  #steps .steplist::-webkit-scrollbar{display:none}
-  #steps .steplist>*{flex:none}
-  #steps .credits{position:absolute;top:auto;left:12px;right:auto;bottom:11px;margin:0}
+  /* Every room at once: three tiles a row, two when that leaves a short last row (4 or 5 rooms). */
+  #steps .steplist{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:5px}
+  #steps .coTag{grid-column:1/-1}
+  #steps .step{grid-column:span 2;gap:3px;padding:5px 7px 6px}
+  #steps .step:nth-of-type(5):nth-last-of-type(2),#steps .step:nth-of-type(6):last-of-type,#steps .steplist:has(>.step:nth-of-type(5):last-of-type) .step{grid-column:span 3}
+  #steps .sname{font-size:11px;line-height:1.35}
+  #steps .boxes{gap:3px}
+  #steps .box{height:17px;font-size:10px;letter-spacing:-.04em}
+  #steps .credits{left:12px;bottom:11px}
   #steps .tally{margin-top:6px}
+  .pk3{height:112px}
   #quick{margin-bottom:6px;scrollbar-width:none}
   #quick .tkt{flex:none;width:76px}
   .board{scroll-margin-top:12px}

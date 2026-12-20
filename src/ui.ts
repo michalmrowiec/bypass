@@ -1249,13 +1249,7 @@ function renderSteps() {
       : R.log?.find(([l, r]) => l === R.loop && r === i)?.[2] ?? got.reduce((a, b) => a + b, 0);
     return "<div class='step " + state + "'><span class='sname'>" + sec.name + ' ' + iceTags(shownIce(i)) + bonusTags(i) + "</span><span class='squota'>"
       + (state ? "<b class='" + (total >= quota(R, i) ? 'met' : '') + "'>" + total + '</b>/' : 'quota ') + quota(R, i) + "</span><div class='boxes'>" + boxes + '</div></div>';
-  }).join("<span class='sarrow' aria-hidden='true'>›</span>");
-  // Phones: the rooms are one row to swipe; a new room slides into the middle.
-  const list = $('stepList'), at = R.seed + '/' + R.loop + '/' + R.section, step = list.querySelector<HTMLElement>('.step.now');
-  if (step && list.dataset.at !== at && list.scrollWidth > list.clientWidth) {
-    list.dataset.at = at;
-    list.scrollLeft = step.offsetLeft - (list.clientWidth - step.offsetWidth) / 2;
-  }
+  }).join('');
   // The room's data tally, big: white until the quota is met, then green.
   const got = R.data + (live ?? 0), goal = quota(R);
   $('stepCr').textContent = 'credits $' + R.credits;
