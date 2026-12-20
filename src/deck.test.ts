@@ -1,9 +1,9 @@
 // The run's deck of code tokens: start size, floor, hands, and deals from a bag of codes.
 import { describe, expect, it } from 'vitest';
-import { deckFloor, drawHand, newDeck, settleSlots, useTicket } from './deck';
+import { deckFloor, drawHand, drawTicket, newDeck, settleSlots, TICKET_ODDS, useTicket, type TicketId } from './deck';
 import { BLOCK, generate, hashStr } from './generator';
 import { contains, newRun } from './game';
-import { buy, COMPANIES, deckCo, planBuf, sections, forSale, slotCost, newRunState as contractRun, dealRunMatrix, finishMatrix, newRunState, scoreMatrix, sectionMatrix, withDeck, type MatrixCtx, type RunState } from './roguelike';
+import { buy, COMPANIES, deckCo, planBuf, sections, forSale, slotCost, newRunState as contractRun, dealRunMatrix, finishMatrix, newRunState, scoreMatrix, stockShop, sectionMatrix, withDeck, type MatrixCtx, type RunState } from './roguelike';
 import { applyPick, cellView, dealBoard, type Board } from './matrix';
 import { canComplete } from './solver';
 
@@ -119,7 +119,7 @@ describe('run deals from the deck', () => {
 
   it('a token with every upgrade keeps them all on the board, second code included', () => {
     const s = deckRun(4);
-    s.deck = s.deck!.map((t) => ({ ...t, mods: ['zip', 'dual', 'port', 'sleep'] as const, alt: s.deck!.find((x) => x.code !== t.code)!.code })).map((t) => ({ ...t, mods: [...t.mods] }));
+    s.deck = s.deck!.map((t) => ({ ...t, mods: ['zip', 'dual', 'port', 'sleep', 'keep'] as const, alt: s.deck!.find((x) => x.code !== t.code)!.code })).map((t) => ({ ...t, mods: [...t.mods] }));
     const b = dealBoard(3, s), [r, c] = b.puzzle.ports![0][0], v = cellView(b, r, c);
     expect([v.alt, v.cls.includes('port'), v.tags.includes('zip'), v.pot]).toEqual([s.deck[b.puzzle.tok![r + ',' + c]].alt, true, true, 0]);
     expect(canComplete(newRun(), b.puzzle)).toBe(true);
@@ -156,7 +156,7 @@ describe('run deals from the deck', () => {
   it('a Contract run stays classic: no deck, no tickets on sale, rack slots at full price', () => {
     const c = contractRun(1), d = deckRun(1);
     expect([c.deck, c.tickets, forSale(c).some((id) => id.startsWith('t_'))]).toEqual([undefined, undefined, false]);
-    expect(forSale(d).filter((id) => id.startsWith('t_')).length).toBe(6);
+    expect(forSale(d)).toEqual(forSale(c)); // tickets have their own place, never the shelf
     expect([slotCost(c), slotCost(d), slotCost(contractRun(1, 0, undefined, 'rootkit'))]).toEqual([3, 2, 3]);
     expect(dealRunMatrix(7, c).tok).toBeUndefined();
   });
@@ -194,6 +194,17 @@ describe('upgraded tokens on the board', () => {
     expect(s.deck![i].pot).toBe(0);
   });
 
+  it('a keepalive token gives +0.2 boost while on the board and not picked; tokens add up', () => {
+    const { s, b, tokAt } = setup(), path = b.puzzle.path!, on = new Set(path.map((p) => p.join(',')));
+    const off = Object.entries(b.puzzle.tok!).filter(([k]) => !on.has(k)).map(([, i]) => i);
+    for (const [r, c] of path) applyPick(b, r, c);
+    const plain = scoreMatrix(ctxOf(b), s);
+    s.deck![off[0]].mods.push('keep'); s.deck![off[1]].mods.push('keep'); s.deck![tokAt(path[0])].mods.push('keep');
+    const sc = scoreMatrix(ctxOf(b), s);
+    expect([sc.deck, +(sc.boost - plain.boost).toFixed(2)]).toEqual([{ boost: 0.4 }, 0.4]);
+    expect(sc.total).toBeGreaterThan(plain.total);
+  });
+
   it('a sleeper left alone grows 2 per pick', () => {
     const { s, b } = setup(3), onBoard = new Set(Object.values(b.puzzle.tok!));
     const i = s.deck!.findIndex((_, k) => !onBoard.has(k));
@@ -210,10 +221,32 @@ describe('tickets', () => {
   const playRoute = (b: Board) => { for (const [r, c] of b.puzzle.path!) applyPick(b, r, c); };
 
   it('a ticket goes to the stash, at most 3, money kept when full', () => {
-    const s = { ...deckRun(1), credits: 20, shelf: ['t_clone', 't_shred', 't_zip', 't_dual'] as never[] };
-    expect(['t_clone', 't_shred', 't_zip'].map((id) => buy(s, id as never))).toEqual([true, true, true]);
-    expect([s.tickets, s.credits, s.items]).toEqual([['t_clone', 't_shred', 't_zip'], 16, []]);
-    expect([buy(s, 't_dual' as never), s.credits]).toEqual([false, 16]);
+    const s = { ...deckRun(1), credits: 20, shelf: [] as never[] };
+    const take = (id: TicketId) => { s.ticket = id; return buy(s, id); };
+    expect([take('t_clone'), s.ticket, buy(s, 't_clone')]).toEqual([true, undefined, false]); // sold: gone until the next shop
+    expect([take('t_shred'), take('t_zip')]).toEqual([true, true]);
+    expect([s.tickets, s.credits, s.items]).toEqual([['t_clone', 't_shred', 't_zip'], 17, []]);
+    expect([take('t_dual'), s.credits, s.ticket]).toEqual([false, 17, 't_dual']);
+  });
+
+  it('a Deck shop sells one ticket next to the shelf; a reroll brings another kind, none once it is sold', () => {
+    const s = { ...deckRun(3), credits: 20 }, c = { ...contractRun(3), credits: 20 };
+    stockShop(s); stockShop(c);
+    expect([c.ticket, s.shelf.length, s.shelf.some((id) => id.startsWith('t_'))]).toEqual([undefined, c.shelf.length, false]);
+    const first = s.ticket!;
+    stockShop(s, true);
+    expect(s.ticket).toBeTruthy();
+    expect(s.ticket).not.toBe(first);
+    expect(buy(s, s.ticket!)).toBe(true);
+    stockShop(s, true);
+    expect(s.ticket).toBeUndefined();
+  });
+
+  it('the strongest tickets come up less often', () => {
+    const n: Record<string, number> = {}, N = 5800;
+    for (let i = 0; i < N; i++) { const id = drawTicket((i + 0.5) / N); n[id] = (n[id] ?? 0) + 1; }
+    expect(Object.keys(n).length).toBe(Object.keys(TICKET_ODDS).length);
+    expect([n.t_port, n.t_zip, n.t_dual, n.t_clone, n.t_keep]).toEqual([600, 600, 600, 1000, 1000]);
   });
 
   it('tickets work only before the first pick', () => {
@@ -258,6 +291,15 @@ describe('tickets', () => {
     useTicket(b, s, 't_clone');
     finishMatrix(s, ctxOf(b), true);
     expect(s.deck!.length).toBe(60);
+  });
+
+  it('clone and shred mark the slot the player chose, each slot once', () => {
+    const { s, b } = setup(6); s.tickets = ['t_clone', 't_shred'];
+    expect(useTicket(b, s, 't_clone', undefined, b.puzzle.l)).toBe(false);
+    expect(useTicket(b, s, 't_clone', undefined, 2)).toBe(true);
+    expect(useTicket(b, s, 't_shred', undefined, 2)).toBe(false);
+    expect(useTicket(b, s, 't_shred', undefined, 0)).toBe(true);
+    expect([b.m.slots!.map((x) => [x.i, x.t]), s.tickets]).toEqual([[[2, 't_clone'], [0, 't_shred']], []]);
   });
 
   it('shred never takes the last token of the second-to-last code', () => {

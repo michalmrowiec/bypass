@@ -815,6 +815,11 @@ button.unit{cursor:var(--hit)}
 .upszone .gear{flex:none;width:90px;height:auto}
 .upszone p{flex:1;margin:0}
 .upszone b{color:var(--ink)}
+.tkzone{border-color:color-mix(in srgb,var(--cyan) 40%,transparent);background:color-mix(in srgb,var(--cyan) 4%,transparent)}
+.upszone.tkzone small{display:inline;color:var(--cyan)}
+.tkzone p{font-size:12px;color:var(--muted)}
+.tkzone b{display:inline-block;margin-right:4px}
+@media (max-width:560px){.tkzone{flex-wrap:wrap}.tkzone p{flex:1 1 55%}.tkzone .btn{margin-left:auto}}
 .upszone small{display:block;color:var(--pink)}
 .unit.drained .led{background:var(--pink);opacity:.9;box-shadow:0 0 5px color-mix(in srgb,var(--pink) 55%,transparent)} /* UPS battery spent */
 .unit.lvup .led{background:var(--mint);box-shadow:0 0 6px var(--mint)}
@@ -1105,6 +1110,7 @@ button.mode:is(:hover,:focus-visible){border-color:var(--mint);background:var(--
 .mode .ok{font-style:normal;color:var(--done)}
 .chip .edit{font-style:normal;font-size:11px;color:var(--mint);margin-left:4px}
 button.chip#editService:hover{border-color:var(--mint)}
+.meta .fdeck{display:inline;margin:0;font-size:inherit;color:var(--ink)}
 .frooms{width:100%;border-collapse:collapse;font-size:11.5px}
 .frooms th{font-weight:400;font-size:10px;color:var(--muted);text-align:right;padding:0 0 2px}
 .frooms td{padding:1px 0;text-align:right;color:var(--muted);white-space:nowrap}
@@ -1462,14 +1468,22 @@ button.icebtn:hover .iceRule,button.icebtn:focus-visible .iceRule{background:col
 .cell:has(.stag) .ntag svg{display:none}
 .cell:has(.ntag) .stag{left:1px}
 .cell:has(.stag) .ntag{right:1px}
-.cell.used .ztag{display:none}
+.cell.used :is(.ztag,.ktag){display:none}
+/* Keepalive: a boost-coloured underline; on a dual cell under its first code. */
+.cell .ktag{position:absolute;left:28%;right:28%;bottom:24%;height:2px;border-radius:1px;background:var(--boost);pointer-events:none}
+.cell.dual .ktag{left:14%;right:50%;bottom:54%}
+.cell.dual:has(.stag) .ktag{bottom:43%}
 .cell .stag{position:absolute;top:1px;left:3px;font-size:9px;font-style:normal;line-height:1.2;color:var(--data);pointer-events:none}
 .cell .stag::before{content:'s'}
-.cell.tkok{outline:1px solid var(--cyan);outline-offset:-2px}
-.tickets{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
-.tkt{font:inherit;font-size:11px;padding:3px 9px;color:var(--cyan);background:color-mix(in srgb,var(--cyan) 8%,transparent);border:1px solid color-mix(in srgb,var(--cyan) 45%,var(--line));border-radius:4px;cursor:pointer;
-  clip-path:polygon(0 0,100% 0,100% 35%,calc(100% - 4px) 50%,100% 65%,100% 100%,0 100%,0 65%,4px 50%,0 35%)}
-.tkt[aria-pressed='true']{background:color-mix(in srgb,var(--cyan) 25%,transparent);border-color:var(--cyan)}
+.cell.tkok,.slot.tkok{outline:1px solid var(--cyan);outline-offset:-2px}
+button.slot{font-family:inherit;padding:0;background:none;cursor:pointer}
+button.slot:is(:hover,:focus-visible){background:color-mix(in srgb,var(--cyan) 22%,transparent)}
+/* The stash: the tickets themselves, small. */
+.tickets{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.tickets>.meta{grid-column:1/-1}
+.tkt{padding:0;background:none;border:0;border-radius:6px;cursor:pointer;max-width:130px;transition:transform .15s,filter .15s}
+.tkt .gear{display:block;width:100%;height:auto}
+.tkt[aria-pressed='true']{transform:translateY(-2px);filter:drop-shadow(0 0 6px color-mix(in srgb,var(--cyan) 70%,transparent));outline:1px solid var(--cyan);outline-offset:2px}
 .tkt:disabled{opacity:.4;cursor:default}
 .slot.tclone{border-style:dashed;border-color:var(--cyan)}
 .slot.tshred{border-style:dashed;border-color:var(--pink)}
@@ -1485,4 +1499,5 @@ button.icebtn:hover .iceRule,button.icebtn:focus-visible .iceRule{background:col
 .dkt[data-tip]{font-weight:700;border-color:var(--cyan);background:color-mix(in srgb,var(--cyan) 14%,transparent);box-shadow:0 0 6px color-mix(in srgb,var(--cyan) 35%,transparent)}
 .dkt.m-port{box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--cyan) 55%,transparent),0 0 6px color-mix(in srgb,var(--cyan) 35%,transparent);border-radius:9px}
 .dkt.m-dual small:not(.dkpot){color:var(--mint)}
+.dkt.m-keep{text-decoration:underline 2px var(--boost);text-underline-offset:3px}
 .dkt .dkpot{color:var(--data);opacity:1}

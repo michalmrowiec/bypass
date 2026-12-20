@@ -83,7 +83,7 @@ export function canPick(b: Board, r: number, c: number): boolean {
   }
 }
 
-export interface CellView { code: string; alt?: string; hidden: boolean; cls: string[]; tags: ('node' | 'trap' | 'rep' | 'cash' | 'jr' | 'jd' | 'pk' | 'pk2' | 'zip' | 'sleep')[]; burnLeft?: number; paint?: number; pot?: number }
+export interface CellView { code: string; alt?: string; hidden: boolean; cls: string[]; tags: ('node' | 'trap' | 'rep' | 'cash' | 'jr' | 'jd' | 'pk' | 'pk2' | 'zip' | 'sleep' | 'keep')[]; burnLeft?: number; paint?: number; pot?: number }
 
 // What a cell shows; `cls` are the cell's CSS classes, except 'ok' (pickable), which the UI adds.
 export const tokenAt = (b: Board, r: number, c: number): Token | undefined => { const i = b.puzzle.tok?.[r + ',' + c]; return i === undefined ? undefined : b.ctx.deck?.[i]; };
@@ -144,6 +144,7 @@ export function cellView(b: Board, r: number, c: number): CellView {
   // Deck tokens: compressed, and a sleeper's pot as it would pay now.
   const tk = tokenAt(b, r, c);
   if (tk?.mods.includes('zip')) tags.push('zip');
+  if (tk?.mods.includes('keep')) tags.push('keep');
   const pot = tk?.mods.includes('sleep') ? (tk.pot ?? 0) + SLEEP_DATA * b.run.path.length : undefined;
   if (pot !== undefined) tags.push('sleep');
   return { code, alt, hidden, cls, tags, burnLeft, paint, pot };

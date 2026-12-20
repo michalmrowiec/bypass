@@ -3,7 +3,7 @@ import { beltSrc, BLOCK, cellsOf, CODES, coinSort, generate, hashStr, rng, colsO
 import { canComplete } from './solver';
 import type { SudoRun } from './sudo';
 import { keptOf, type Kept, type Service, type SvcState } from './service';
-import { deckFloor, drawHand, mapTokens, newDeck, PORT_PAIRS_MAX, settleSlots, SLEEP_DATA, TICKETS_MAX, type TicketId, type TicketSlot, type Token } from './deck';
+import { deckFloor, drawHand, drawTicket, KEEP_BOOST, mapTokens, newDeck, PORT_PAIRS_MAX, settleSlots, SLEEP_DATA, TICKETS_MAX, type TicketId, type TicketSlot, type Token } from './deck';
 
 // Roguelike mode: a run breaches one company, a chain of sections (rooms); each plays a few matrices and must reach its data quota by then.
 export const RUN_POOL = [...CODES];
@@ -343,6 +343,7 @@ export interface RunState {
   rack: number; // rack slots for items
   items: ItemId[]; // shop items owned, kept for the run
   shelf: ItemId[]; // what the shop offers on this visit
+  ticket?: TicketId; // the ticket on sale on this visit, in its own place next to the shelf
   rerolls: number; // shelf rerolls on this visit
   skipped?: ItemId[]; // items rerolled away on this visit, once per reroll; rarer on later rerolls and the next visit's first shelf
   hold?: ItemId; // locked on this visit's shelf: survives rerolls and waits on the next visit's shelf
@@ -886,7 +887,8 @@ export function scoreMatrix(ctx: MatrixCtx, s: RunState): Score {
     sc.fired.push([id, e]);
   }
   const sleep = sleepersPaid(ctx, s).reduce((a, i) => a + (s.deck![i].pot ?? 0) + SLEEP_DATA * ctx.path.length, 0);
-  if (sleep) { sc.deck = { flat: sleep }; sc.flat += sleep; }
+  const keep = Math.round(10 * KEEP_BOOST * keepers(ctx, s)) / 10;
+  if (sleep || keep) { sc.deck = { ...(sleep && { flat: sleep }), ...(keep && { boost: keep }) }; sc.flat += sleep; sc.boost += keep; }
   if (ctx.svc && (ctx.svc.data || ctx.svc.boost)) {
     sc.svc = { flat: ctx.svc.data, boost: ctx.svc.boost };
     sc.flat += ctx.svc.data;
@@ -916,6 +918,12 @@ export function daemonsAfterMatrix(ctx: MatrixCtx, s: RunState, disconnected: bo
     d.end?.(s, f, disconnected);
   }
   s.lastStart = f.start;
+}
+
+// Keepalive tokens on the board that the route left alone.
+function keepers(ctx: MatrixCtx, s: RunState): number {
+  const picked = new Set(ctx.path.map((p) => p.join(',')));
+  return Object.entries(ctx.tok ?? {}).filter(([k, i]) => !picked.has(k) && s.deck?.[i]?.mods.includes('keep')).length;
 }
 
 // Deck indices of the sleeper tokens on the route.
@@ -1213,12 +1221,13 @@ export const ITEMS = {
   exploit: { name: 'Exploit', ver: '1.0', kind: 'zero-day', price: 3, text: 'One cell in every matrix holds $: picking it pays +$1' },
   exploit2: { name: 'Exploit', ver: '2.0', kind: 'exploit kit', price: 3, text: 'Upgrades v1.0: two $ cells in every matrix, +$1 each', needs: 'exploit' },
   snapshot: { name: 'Snapshot', ver: '1.0', kind: 'VM image', price: 5, text: 'Once per room, after a matrix with every target uploaded, the next matrix can be the same board, with your script loaded' },
-  t_zip: { name: 'Compress', ver: '1.0', kind: 'license key', price: 2, ticket: true, text: 'Before your first pick, choose a code: for the rest of the run, picking it does not use a buffer slot' },
-  t_dual: { name: 'Fork', ver: '1.0', kind: 'license key', price: 2, ticket: true, text: 'Before your first pick, choose a code: for the rest of the run it also holds a second code' },
-  t_port: { name: 'Tunnel', ver: '1.0', kind: 'license key', price: 2, ticket: true, text: 'Before your first pick, choose a code: for the rest of the run it is one end of a port pair, starting now; the other end lands at random' },
-  t_sleep: { name: 'Sleeper', ver: '1.0', kind: 'license key', price: 2, ticket: true, text: 'Before your first pick, choose a code: it gathers +2 data per pick in every matrix and pays it all when on your route' },
-  t_clone: { name: 'Clone', ver: '1.0', kind: 'license key', price: 1, ticket: true, text: 'Before your first pick: marks a random buffer slot; after an upload the code in it gets a copy in your deck' },
-  t_shred: { name: 'Shred', ver: '1.0', kind: 'license key', price: 1, ticket: true, text: 'Before your first pick: marks a random buffer slot; after an upload the code in it leaves your deck' },
+  t_zip: { name: 'Compress', ver: '1.0', kind: 'license key', price: 1, ticket: true, text: 'Before your first pick, choose a code: for the rest of the run, picking it does not use a buffer slot' },
+  t_dual: { name: 'Fork', ver: '1.0', kind: 'license key', price: 1, ticket: true, text: 'Before your first pick, choose a code: for the rest of the run it also holds a second code' },
+  t_port: { name: 'Tunnel', ver: '1.0', kind: 'license key', price: 1, ticket: true, text: 'Before your first pick, choose a code: for the rest of the run it is one end of a port pair, starting now; the other end lands at random' },
+  t_sleep: { name: 'Sleeper', ver: '1.0', kind: 'license key', price: 1, ticket: true, text: 'Before your first pick, choose a code: it gathers +2 data per pick in every matrix and pays it all when on your route' },
+  t_keep: { name: 'Keepalive', ver: '1.0', kind: 'license key', price: 1, ticket: true, text: 'Before your first pick, choose a code: for the rest of the run it gives +0.2 boost in every matrix where it is on the board and you do not pick it' },
+  t_clone: { name: 'Clone', ver: '1.0', kind: 'license key', price: 1, ticket: true, text: 'Before your first pick, choose a buffer slot: after an upload the code in it gets a copy in your deck' },
+  t_shred: { name: 'Shred', ver: '1.0', kind: 'license key', price: 1, ticket: true, text: 'Before your first pick, choose a buffer slot: after an upload the code in it leaves your deck' },
 } satisfies Record<string, Item>;
 export type ItemId = keyof typeof ITEMS;
 export const SHELF = 4;
@@ -1279,7 +1288,7 @@ const item = (id: ItemId): Item => ITEMS[id];
 export const olderVersions = (id: ItemId): ItemId[] => { const n = item(id).needs as ItemId | undefined; return n ? [n, ...olderVersions(n)] : []; };
 
 // Not owned, not yet replaced by an upgrade, an upgrade only over the version it needs.
-export const forSale = (s: RunState) => (Object.keys(ITEMS) as ItemId[]).filter((id) => !s.items.includes(id) && !entryOf(s).banned?.includes(id) && !item(id).mode && (!('ticket' in item(id)) || !!s.deck)
+export const forSale = (s: RunState) => (Object.keys(ITEMS) as ItemId[]).filter((id) => !s.items.includes(id) && !entryOf(s).banned?.includes(id) && !item(id).mode && !('ticket' in item(id))
   && (!item(id).needs || s.items.includes(item(id).needs as ItemId)) && !s.items.some((o) => olderVersions(o).includes(id)));
 
 // Odds of an item already shown, per time it was rerolled away (this visit, or last visit for the first shelf), against 1 for the rest.
@@ -1311,6 +1320,8 @@ export function stockShop(s: RunState, reroll = false): boolean {
   // Weighted shuffle: key r^(1/w), highest keys win.
   s.shelf = pinned.concat(open.filter((id) => !pinned.includes(id)).map((id) => [r() ** (1 / weight(id)), id] as const)
     .sort((a, b) => b[0] - a[0]).map(([, id]) => id)).slice(0, entryOf(s).shelf ?? SHELF);
+  // One ticket per visit; a reroll brings another kind (none once it is sold).
+  if (s.deck && (!reroll || s.ticket)) s.ticket = drawTicket(rng(hashStr(s.seed + '/ticket/' + visit(s) + '/' + s.rerolls))(), reroll ? s.ticket : undefined);
   return true;
 }
 // Locks one shelf item for the next visit (free); clicking it again unlocks. An item that came locked cannot be locked again.
@@ -1345,9 +1356,10 @@ export function pickZip(s: RunState, i: number): boolean {
 export function buy(s: RunState, id: ItemId): boolean {
   const it = item(id), price = it.price;
   if (it.ticket) {
-    if (!s.shelf.includes(id) || s.credits < price || (s.tickets ??= []).length >= TICKETS_MAX) return false;
+    if (!(s.ticket === id || s.shelf.includes(id)) || s.credits < price || (s.tickets ??= []).length >= TICKETS_MAX) return false; // on the shelf: shops saved before the ticket place
     s.credits -= price;
     s.tickets.push(id as TicketId);
+    if (s.ticket === id) delete s.ticket;
     s.shelf = s.shelf.filter((o) => o !== id);
     if (s.hold === id) delete s.hold;
     if (s.kept === id) delete s.kept;

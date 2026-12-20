@@ -6,13 +6,20 @@ import type { Board } from './matrix';
 import { NO_PORT_ICE, type RunState } from './roguelike';
 
 // zip: compressed (a pick takes no buffer slot); dual: a second code; port: one end of a port pair; sleep: a pot that grows per pick.
-export type Mod = 'zip' | 'dual' | 'port' | 'sleep';
+export type Mod = 'zip' | 'dual' | 'port' | 'sleep' | 'keep';
 export interface Token { code: string; mods: Mod[]; alt?: string; pot?: number }
-export type TicketId = 't_zip' | 't_dual' | 't_port' | 't_sleep' | 't_clone' | 't_shred';
+export type TicketId = 't_zip' | 't_dual' | 't_port' | 't_sleep' | 't_keep' | 't_clone' | 't_shred';
 // A buffer slot a clone or shred ticket marked; tok: the deck token of the code picked into it.
 export interface TicketSlot { i: number; t: 't_clone' | 't_shred'; tok?: number }
-export const TICKET_MOD: Partial<Record<TicketId, Mod>> = { t_zip: 'zip', t_dual: 'dual', t_port: 'port', t_sleep: 'sleep' };
-export const SLEEP_DATA = 2, TICKETS_MAX = 3, PORT_PAIRS_MAX = 3;
+export const TICKET_MOD: Partial<Record<TicketId, Mod>> = { t_zip: 'zip', t_dual: 'dual', t_port: 'port', t_sleep: 'sleep', t_keep: 'keep' };
+// Odds in the shop's ticket place: every ticket costs the same, so the strongest ones come up less (about 10% against 17%).
+export const TICKET_ODDS: Record<TicketId, number> = { t_zip: 0.6, t_dual: 0.6, t_port: 0.6, t_sleep: 1, t_keep: 1, t_clone: 1, t_shred: 1 };
+export function drawTicket(r: number, not?: TicketId): TicketId {
+  const all = (Object.keys(TICKET_ODDS) as TicketId[]).filter((id) => id !== not);
+  let x = r * all.reduce((a, id) => a + TICKET_ODDS[id], 0);
+  return all.find((id) => (x -= TICKET_ODDS[id]) < 0) ?? all[all.length - 1];
+}
+export const SLEEP_DATA = 2, KEEP_BOOST = 0.2, TICKETS_MAX = 3, PORT_PAIRS_MAX = 3;
 
 type Co = { codes: string[]; sections: { size: Size }[] };
 export const maxCells = (co: Co) => Math.max(...co.sections.map((s) => cellsOf(s.size)));
@@ -49,8 +56,9 @@ export function mapTokens(p: Puzzle, hand: number[], deck: Token[], portToks: nu
 }
 
 // Uses a ticket before the first pick. An upgrade needs a cell with a token and changes that token for the run
-// (Port opens a pair on this board too, when it can); clone and shred mark a random free buffer slot instead.
-export function useTicket(b: Board, s: RunState, id: TicketId, cell?: [number, number]): boolean {
+// (Port opens a pair on this board too, when it can); clone and shred mark the chosen free buffer slot instead.
+// No slot given (logs from before the choice): a random one, so those saves replay the same.
+export function useTicket(b: Board, s: RunState, id: TicketId, cell?: [number, number], slot?: number): boolean {
   const deck = s.deck, at = s.tickets?.indexOf(id) ?? -1;
   if (!deck || at < 0 || b.run.path.length) return false;
   const mod = TICKET_MOD[id], salt = s.seed + '/' + s.loop + '/' + s.section + '/' + s.matrix + '/' + deck.length;
@@ -67,8 +75,8 @@ export function useTicket(b: Board, s: RunState, id: TicketId, cell?: [number, n
     if (mod === 'port') openPort(b, cell!, rng(hashStr(salt + '/port/' + i)));
   } else {
     const taken = (b.m.slots ?? []).map((x) => x.i), free = Array.from({ length: b.puzzle.l }, (_, i) => i).filter((i) => !taken.includes(i));
-    if (!free.length) return false;
-    (b.m.slots ??= []).push({ i: free[Math.floor(rng(hashStr(salt + '/slot/' + taken.length))() * free.length)], t: id as TicketSlot['t'] });
+    if (!free.length || (slot !== undefined && !free.includes(slot))) return false;
+    (b.m.slots ??= []).push({ i: slot ?? free[Math.floor(rng(hashStr(salt + '/slot/' + taken.length))() * free.length)], t: id as TicketSlot['t'] });
   }
   s.tickets!.splice(at, 1);
   return true;

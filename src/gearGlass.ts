@@ -1,5 +1,6 @@
 // @ts-nocheck -- drawing code ported as-is from the concept page (.notes/item-svg/itemy-koncepty.html)
 import type { ItemId } from './roguelike';
+import type { TicketId } from './deck';
 import './gearGlass.css';
 
 // Glass-style item art (viewBox 150x84). Every class gets a q- prefix so it never meets the game's own CSS.
@@ -26,7 +27,11 @@ document.body.insertAdjacentHTML('afterbegin', `<svg width="0" height="0" style=
     <pattern id="pd-burn" width="5.6" height="5.6" patternUnits="userSpaceOnUse" patternTransform="rotate(-45)"><rect width="2.8" height="5.6" fill="#ff3d8b" opacity=".16"/></pattern>
     <pattern id="pd-scan" width="4" height="1.6" patternUnits="userSpaceOnUse"><rect width="4" height=".6" fill="#000" opacity=".35"/></pattern>
     <filter id="pd-glow" filterUnits="userSpaceOnUse" x="-20" y="-20" width="190" height="124"><feGaussianBlur stdDeviation="1.1" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
-    <filter id="pd-soft" x="-20%" y="-200%" width="140%" height="500%"><feGaussianBlur stdDeviation="2.2"/></filter></defs></svg>`);
+    <filter id="pd-soft" x="-20%" y="-200%" width="140%" height="500%"><feGaussianBlur stdDeviation="2.2"/></filter>
+    <linearGradient id="tk-holo" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#8ff6ff"/><stop offset=".5" stop-color="#9fb8ff"/><stop offset="1" stop-color="#c3a6ff"/></linearGradient>
+    <linearGradient id="tk-bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#1f3038"/><stop offset=".55" stop-color="#11181d"/><stop offset="1" stop-color="#1b2031"/></linearGradient>
+    <linearGradient id="tk-edge" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#8ff6ff"/><stop offset=".35" stop-color="#2f8ea6"/><stop offset=".65" stop-color="#5a62b8"/><stop offset="1" stop-color="#c3a6ff"/></linearGradient>
+    <clipPath id="tk-top"><rect x="14" y="12" width="122" height="29"/></clipPath>${[0, 1, 2, 3, 4, 5, 6, 7].map((i) => `<clipPath id="tk-s${i}"><rect x="${35 + i * 10}" y="42" width="8.8" height="14"/></clipPath>`).join('')}</defs></svg>`);
 
 /* ---------- helpers ---------- */
 const bevel = (x, y, w, h, r, o = 1) => `<rect x="${x + .5}" y="${y + .5}" width="${w - 1}" height="${h - 1}" rx="${Math.max(0, r - .5)}" fill="none" stroke="url(#pd-bevel)" stroke-width="1" opacity="${o}"/>`;
@@ -530,13 +535,42 @@ function exploit(t) {
   return [sh, (t ? card(46, 16, 0) + card(64, 22, 1) : card(55, 18, 0)) +
     `<g class="cpop"><text class="t" x="${t ? 112 : 104}" y="30" font-size="6.5" text-anchor="middle" style="fill:#ffd23f">+$1</text></g>`];
 }
-function ticket(word) {
-  // a deck ticket: notched stub on dark glass, a cyan tear-off end past the perforation
-  const sh = '<path d="M34 22h82v13a5 5 0 0 0 0 10v17H34V45a5 5 0 0 0 0-10z"/>';
-  const s = withFill(sh, 'fill="url(#pd-dark)" stroke="#3dd9ff" stroke-opacity=".55" stroke-width=".7"') +
-    '<path d="M98 23v38" stroke="#3dd9ff" stroke-opacity=".6" stroke-dasharray="2 3"/><rect x="99" y="23" width="16" height="38" fill="#3dd9ff" fill-opacity=".12"/>' +
-    `<text x="66" y="45" font-size="8" font-weight="700" letter-spacing=".08em" text-anchor="middle" fill="#dff6ff">${word}</text><circle cx="107" cy="42" r="2.2" fill="#3dd9ff" filter="url(#pd-glow)"/>`;
-  return [sh, s];
+// A ticket's name wears the mark its code gets on the board; the same face on the glass and the classic stub.
+export const STUB = 'M19 12H131a5 5 0 0 1 5 5V34a8 8 0 0 0 0 16V67a5 5 0 0 1-5 5H19a5 5 0 0 1-5-5V50a8 8 0 0 0 0-16V17a5 5 0 0 1 5-5z';
+const STUB_IN = 'M21 15.5H129a3.5 3.5 0 0 1 3.5 3.5V31.4a11.5 11.5 0 0 0 0 21.2V65a3.5 3.5 0 0 1-3.5 3.5H21a3.5 3.5 0 0 1-3.5-3.5V52.6a11.5 11.5 0 0 0 0-21.2V19a3.5 3.5 0 0 1 3.5-3.5z';
+// Background bits: a fixed scatter of dots in four strengths, fading towards the name, none in the side notches.
+const BITS = [0, 1, 2, 3].map((band) => {
+  let d = '';
+  for (let y = 0; y < 13; y++) for (let x = 0; x < 27; x++) {
+    const px = 17 + x * 4.35, py = 16 + y * 4.1, e = Math.max(Math.abs(x - 13) / 13, Math.abs(y - 6) / 6);
+    const on = Math.abs(Math.sin(x * 12.9 + y * 78.2) * 43758.5) % 1 > 0.45, side = Math.min(px - 13, 135 - px);
+    if (on && Math.hypot(side, py - 41) > 10 && Math.min(3, Math.floor(e * e * 4)) === band) d += `M${px.toFixed(1)} ${py.toFixed(1)}h2v2h-2z`;
+  }
+  return `<path d="${d}" opacity="${[0.06, 0.11, 0.17, 0.23][band]}"/>`;
+}).join('');
+// Clone and Shred act on a buffer slot, not a board cell: their stub wears one solid colour.
+export const BUFFER_TICKET: Partial<Record<TicketId, string>> = { t_clone: 'var(--cyan)', t_shred: 'var(--pink)' };
+export function ticketFace(id: TicketId): string {
+  const w = (x, y, s, t, f = '#dff6ff', o = '') => `<text x="${x}" y="${y}" font-size="${s}" font-weight="800" text-anchor="middle" letter-spacing=".04em" fill="${f}" style="font-family:var(--mono)" ${o}>${t}</text>`;
+  const port = (x) => `<rect x="${x}" y="28" width="17" height="27" rx="3" fill="#9fb8ff" fill-opacity=".12" stroke="url(#tk-holo)" stroke-width="1.8"/>`;
+  return ({
+    t_zip: () => w(75, 47, 14, '<tspan fill="var(--cyan)">&gt;</tspan>COMPRESS<tspan fill="var(--cyan)">&lt;</tspan>'),
+    t_dual: () => '<path d="M96 15L54 69" stroke="var(--mint)" stroke-opacity=".75" stroke-width="1"/>' + w(52, 41, 21, 'FO') + w(99, 60, 21, 'RK', 'var(--mint)'),
+    t_port: () => port(25.5) + port(107.5) + [...'TUNNEL'].map((c, i) => w(34 + i * 16.4, 46.5, 16, c)).join('') + '<path d="M34 58v4h82v-4" fill="none" stroke="#a9c4ff" stroke-width="1" stroke-dasharray="3 2"/>',
+    t_sleep: () => w(75, 50, 17, 'SLEEPER') + w(40, 29, 9, 's+6', 'var(--data)'),
+    t_keep: () => w(75, 46, 14, 'KEEPALIVE') + '<path d="M35 52h80" stroke="var(--boost)" stroke-width="2" stroke-linecap="round"/>',
+    // the copy slides out from behind the name, which cuts it with a dark outline
+    t_clone: () => w(79, 46, 22, 'CLONE', 'none', 'stroke="var(--cyan)" stroke-width=".8"') + w(71, 54, 22, 'CLONE', '#dff6ff', 'stroke="#141c21" stroke-width="3" paint-order="stroke"'),
+    // the word runs through a shredder: whole above the line, strips below
+    t_shred: () => '<g clip-path="url(#tk-top)">' + w(75, 49, 24, 'SHRED') + '</g>'
+      + [2, 4, 3, 5, 2, 4, 3, 5].map((d, i) => `<g transform="translate(0 ${d})"><g clip-path="url(#tk-s${i})">${w(75, 49, 24, 'SHRED', 'var(--pink)')}</g></g>`).join('')
+      + '<path d="M28 41h94" stroke="var(--pink)" stroke-width="1" stroke-dasharray="3 2"/>',
+  })[id]();
+}
+function ticket(id) {
+  // a deck ticket: a banknote-like stub with a holo edge, an inner frame and a field of bits behind the name
+  const c = BUFFER_TICKET[id];
+  return [`<path d="${STUB}"/>`, `<path d="${STUB}" fill="url(#tk-bg)" stroke="${c ?? 'url(#tk-edge)'}" stroke-width="${c ? 1.4 : 1.1}"/><g fill="${c ?? '#8ff6ff'}">${BITS}</g><path d="${STUB_IN}" fill="${c ?? 'none'}" fill-opacity=".1" stroke="${c ?? '#8ff6ff'}" stroke-opacity="${c ? 0.6 : 0.28}" stroke-width="${c ? 0.8 : 0.6}"/>` + ticketFace(id)];
 }
 function snapshot() {
   // 3.5" floppy, the universal "save state": a steel shutter, the SNAPSHOT.IMG label and the write-protect tab; on hover the shutter slides open
@@ -629,7 +663,7 @@ const GLASS: Record<ItemId, [() => [string, string], string | 0, number]> = {
   exploit: [() => exploit(0), '20 6 110 66', 0], // headroom: the card rises on hover
   exploit2: [() => exploit(1), '20 6 110 66', 0],
   snapshot: [() => snapshot(), '14 4 120 72', 0],
-  ...Object.fromEntries((['zip', 'dual', 'port', 'sleep', 'clone', 'shred'] as const).map((w) => ['t_' + w, [() => ticket(w.toUpperCase()), '30 18 90 48', 0]])),
+  ...Object.fromEntries((['t_zip', 't_dual', 't_port', 't_sleep', 't_keep', 't_clone', 't_shred'] as const).map((id) => [id, [() => ticket(id), '12 10 126 64', 0]])),
 } as Record<ItemId, [() => [string, string], string | 0, number]>;
 const prefix = (s: string) => s.replace(/class="([^"]*)"/g, (_, c) => 'class="' + c.split(/\s+/).filter(Boolean).map((x) => 'q-' + x).join(' ') + '"');
 const cache: Partial<Record<ItemId, [string, string]>> = {};

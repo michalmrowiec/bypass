@@ -4,7 +4,7 @@ import {
   stageSeed, targetProgress, WILD, fits, inLane, nextLane, burning, pairOf, partner, altOf,
 } from './game';
 import { gear, DATA_PATHS } from './gear';
-import { deckFloor, TICKET_MOD, TICKETS_MAX, useTicket, type TicketId, type Token } from './deck';
+import { deckFloor, KEEP_BOOST, newDeck, TICKET_MOD, TICKETS_MAX, useTicket, type TicketId, type Token } from './deck';
 import { hacker, logo } from './logos';
 import { commsHtml, hideSudo, ICE_GIST, say, setSudo, sudoSave, type SudoId } from './sudo';
 import {
@@ -51,7 +51,7 @@ let R: RunState = newRunState(0);
 let offer: DaemonId[] = [];
 let endWhy = ''; // why a run matrix ended on its own
 // Run save: R at the last checkpoint, the screen to reopen, and the current matrix's actions, replayed on the same deal.
-type Act = { r: number; c: number; t?: Tool; a?: 1 } | { s: number; at?: number } | { b: number } | { d: 1 } | { w: 1 } | { x: 1 } | { m: 'pool' | 'idle' } | { k: TicketId; at?: [number, number] };
+type Act = { r: number; c: number; t?: Tool; a?: 1 } | { s: number; at?: number } | { b: number } | { d: 1 } | { w: 1 } | { x: 1 } | { m: 'pool' | 'idle' } | { k: TicketId; at?: [number, number]; i?: number };
 type RunScreen = 'service' | 'intro' | 'matrix' | 'patch' | 'offer' | 'shop';
 interface SavedRun { v: number; R: RunState; screen: RunScreen; patch?: Patch; log: Act[] }
 const RUN_V = 2; // bump when RunState changes shape; older saves are dropped. Bump SAVE_V (cloud.ts) too, also for a new field
@@ -73,7 +73,7 @@ let dragged = -1;
 const openDaemons = new Set<DaemonId>(); // catalog cards the player clicked open
 // One rack unit per item family: a v2.0 replaces its v1.0.
 let armed: Tool | null = null; // deck tool picked for use before the first move
-let tk: TicketId | null = null; // an upgrade ticket waiting for its cell
+let tk: TicketId | null = null; // a ticket waiting for its cell, or its buffer slot (Clone, Shred)
 // Targets already shown as uploaded, so the upload effect plays only once.
 const doneSeen = new Set<number>();
 // Cell under the mouse or keyboard focus, for the crosshair highlight.
@@ -265,7 +265,7 @@ const rowName = (r: number) => (S.mode === 'run' && COMPANIES[R.company].rowLabe
 const colName = (c: number) => (S.mode === 'run' && COMPANIES[R.company].colLabel?.(c)) || '+' + c;
 
 let beltSeen = 0;
-const TAG = { zip: "<i class='ztag'></i>", sleep: '', jr: "<i class='jt jr'></i>", jd: "<i class='jt jd'></i>", pk: "<i class='pk'></i>", pk2: "<i class='pk pk2'></i>", get node() { return "<i class='ntag'>+" + nodeData(R.items) + DI + '</i>'; }, trap: "<i class='ntag ttag'>×.5</i>", rep: "<i class='ntag rtag'>×2</i>", cash: "<i class='ntag ctag'>+$1</i>" };
+const TAG = { zip: "<i class='ztag'></i>", keep: "<i class='ktag'></i>", sleep: '', jr: "<i class='jt jr'></i>", jd: "<i class='jt jd'></i>", pk: "<i class='pk'></i>", pk2: "<i class='pk pk2'></i>", get node() { return "<i class='ntag'>+" + nodeData(R.items) + DI + '</i>'; }, trap: "<i class='ntag ttag'>×.5</i>", rep: "<i class='ntag rtag'>×2</i>", cash: "<i class='ntag ctag'>+$1</i>" };
 
 // Installed daemons per family (lowercase), most first.
 const famCounts = (ids: DaemonId[]): [string, number][] => {
@@ -358,7 +358,7 @@ function render() {
       } else b.setAttribute('aria-disabled', 'true');
     } else if (!S.dealing && !offer.length && canPick(bd, r, c)) {
       b.classList.add('ok');
-      b.setAttribute('aria-label', 'Pick ' + (v.hidden ? 'an encrypted code' : v.code + (v.alt ? ' or ' + v.alt : '')) + (v.tags.includes('trap') ? ' (honeypot)' : '') + (v.tags.includes('zip') ? ' (compressed)' : '') + (port ? ' (port ' + portTag(port) + ')' : '') + ' at row ' + (r + 1) + ' column ' + (c + 1));
+      b.setAttribute('aria-label', 'Pick ' + (v.hidden ? 'an encrypted code' : v.code + (v.alt ? ' or ' + v.alt : '')) + (v.tags.includes('trap') ? ' (honeypot)' : '') + (v.tags.includes('zip') ? ' (compressed)' : '') + (v.tags.includes('keep') ? ' (keepalive)' : '') + (port ? ' (port ' + portTag(port) + ')' : '') + ' at row ' + (r + 1) + ' column ' + (c + 1));
       // An armed Wildcard only places **, so no code to choose.
       b.onclick = v.alt && armed !== 'wild' ? dualClick(b, v.code, v.alt, (alt) => choose(r, c, alt)) : () => choose(r, c);
     } else {
@@ -421,14 +421,14 @@ function render() {
   // l already lacks the slots Throttle takes; in a run the payload the buffer makes right now follows.
   const pay = S.mode === 'run' && !S.over ? payloadFor(runCtx()) : undefined;
   $('bufferLabel').textContent = 'buffer ' + buffer.length + '/' + l;
-  // Deck tickets: usable before the first pick; an upgrade waits for a cell, clone and shred mark a slot at once.
+  // Deck tickets: usable before the first pick; an upgrade waits for a cell, clone and shred for a buffer slot.
   const tks = $('tickets'), tkOpen = S.mode === 'run' && !S.over && !S.dealing && !S.run.path.length;
   if (!tkOpen) tk = null;
   $('ticketPane').hidden = S.mode !== 'run' || !R.deck;
   $('ticketLabel').textContent = 'tickets ' + (R.tickets?.length ?? 0) + '/' + TICKETS_MAX;
-  tks.innerHTML = !R.tickets?.length ? "<span class='meta'>none · the shop sells them; use one before your first pick</span>" : R.tickets.map((id, i) => "<button class='tkt' data-ticket='" + i + "' aria-pressed='" + (tk === id && R.tickets!.indexOf(id) === i) + "'" + (tkOpen ? '' : ' disabled')
-    + " data-tip='" + ITEMS[id].text + "'>" + ITEMS[id].name + '</button>').join('');
-  tks.querySelectorAll<HTMLButtonElement>('.tkt').forEach((b) => { b.onclick = () => { const id = R.tickets![+b.dataset.ticket!]; if (TICKET_MOD[id]) { tk = tk === id ? null : id; render(); } else spendTicket(id); }; });
+  tks.innerHTML = !R.tickets?.length ? "<span class='meta'>none · the shop sells them; use one before your first pick</span>" : R.tickets.map((id, i) => "<button class='tkt hw' aria-label='" + ITEMS[id].name + " ticket' data-ticket='" + i + "' aria-pressed='" + (tk === id && R.tickets!.indexOf(id) === i) + "'" + (tkOpen ? '' : ' disabled')
+    + " data-tip='" + ITEMS[id].name + ' · ' + ITEMS[id].text + "'>" + gear(id, true) + '</button>').join('');
+  tks.querySelectorAll<HTMLButtonElement>('.tkt').forEach((b) => { b.onclick = () => { const id = R.tickets![+b.dataset.ticket!]; tk = tk === id ? null : id; render(); }; });
   $('payNow').hidden = S.mode !== 'run' || S.over;
   $('payNow').innerHTML = pay ? 'payload ' + payName(pay, payLevel(R, pay)) + ' ' + fmtEffect(payEffect(pay, payLevel(R, pay)))
     : "<span class='meta'>payload · upload a target to make one</span>";
@@ -446,7 +446,8 @@ function render() {
   const thr = run && roomIce(R).includes('throttle') ? 1 : 0;
   const bought = run ? sectionMatrix(R.section, R.items, R.company, R.shaped).slack : 0;
   for (let i = 0; i < l + thr; i++) {
-    const s = document.createElement('div');
+    const mk = M.slots?.find((x) => x.i === i), pickSlot = !!tk && !TICKET_MOD[tk] && i < l && !mk;
+    const s = document.createElement(pickSlot ? 'button' : 'div');
     if (i >= l) {
       s.className = 'slot lock';
       s.textContent = '##';
@@ -460,7 +461,11 @@ function render() {
     if (s.classList.contains('extra')) s.dataset.tip = 'Extra slot from your rack';
     if (s.classList.contains('spare')) s.dataset.tip = 'Backup: leave this slot empty to grow the stack; any other ending halves it';
     if (i === M.kept) s.dataset.tip = 'Kept by Rewind: the buffer gained a slot for it';
-    const mk = M.slots?.find((x) => x.i === i);
+    if (pickSlot) {
+      s.classList.add('tkok');
+      s.setAttribute('aria-label', ITEMS[tk!].name + ' ticket on buffer slot ' + (i + 1));
+      s.onclick = () => spendTicket(tk!, undefined, i);
+    }
     if (mk) { s.classList.add(mk.t === 't_clone' ? 'tclone' : 'tshred'); s.dataset.tip = (mk.t === 't_clone' ? 'Clone' : 'Shred') + ': after an upload, the code picked into this slot ' + (mk.t === 't_clone' ? 'gets a copy in your deck' : 'leaves your deck'); }
     s.textContent = buffer[i] ?? '';
     if (inflight.has(i)) s.classList.add('wait');
@@ -995,14 +1000,14 @@ const ware = (id: ItemId, tag: string, foot: string, cls = '') => {
 const shelfFull = (id: ItemId) => ('ticket' in ITEMS[id] ? (R.tickets?.length ?? 0) >= TICKETS_MAX : rackFull(R, id));
 function deckTab() {
   const d = R.deck ?? [], tickets = (Object.keys(ITEMS) as ItemId[]).filter((id) => 'ticket' in ITEMS[id]);
-  // Every token on its own: an upgraded one shows its mods the way its cell does (>arrows<: compressed, ring: port, second code, s+N: sleeper pot).
-  const tok = (t: Token) => "<span class='dkt" + t.mods.map((m) => ' m-' + m).join('') + "'" + (t.mods.length ? " data-tip='" + t.mods.map((m) => (m === 'zip' ? 'compressed' : m === 'dual' ? 'dual: ' + t.code + ' or ' + t.alt : m === 'sleep' ? 'sleeper: +' + (t.pot ?? 0) + ' data so far' : 'port')).join(' · ') + "'" : '') + '>'
+  // Every token on its own: an upgraded one shows its mods the way its cell does (>arrows<: compressed, ring: port, second code, s+N: sleeper pot, underline: keepalive).
+  const tok = (t: Token) => "<span class='dkt" + t.mods.map((m) => ' m-' + m).join('') + "'" + (t.mods.length ? " data-tip='" + t.mods.map((m) => (m === 'zip' ? 'compressed' : m === 'dual' ? 'dual: ' + t.code + ' or ' + t.alt : m === 'sleep' ? 'sleeper: +' + (t.pot ?? 0) + ' data so far' : m === 'keep' ? 'keepalive: +' + KEEP_BOOST + ' boost while not picked' : 'port')).join(' · ') + "'" : '') + '>'
     + (t.mods.includes('zip') ? '&gt;' : '') + t.code + (t.mods.includes('dual') ? '<small>/' + t.alt + '</small>' : '') + (t.mods.includes('zip') ? '&lt;' : '') + (t.mods.includes('sleep') ? "<small class='dkpot'>s+" + (t.pot ?? 0) + '</small>' : '') + '</span>';
   const deck = !d.length ? "<p class='meta'>No deck in this run: the Deck mode and Rootkit deal every matrix from one</p>"
     : "<p class='meta'>" + d.length + ' tokens · floor ' + deckFloor(deckCo(R)) + " · each matrix deals one token per cell; when the deck runs short, cells stay empty</p><div class='dklist'>"
       + [...new Set(d.map((t) => t.code))].map((c) => { const all = d.filter((t) => t.code === c).sort((a, b) => b.mods.length - a.mods.length); // upgraded ones first
         return "<div class='dkrow'><div class='dktoks'>" + all.map(tok).join('') + "</div><span class='dkn'>" + all.length + '</span></div>'; }).join('') + '</div>';
-  return deck + "<h3 class='catsec'>tickets</h3><p class='meta'>" + tickets.length + ' tickets · on the shop shelf, kept in a stash of ' + TICKETS_MAX + ' (you hold ' + (R.tickets?.length ?? 0)
+  return deck + "<h3 class='catsec'>tickets</h3><p class='meta'>" + tickets.length + ' tickets · one on sale in every shop, kept in a stash of ' + TICKETS_MAX + ' (you hold ' + (R.tickets?.length ?? 0)
     + "), used before the first pick of a matrix</p><div class='wares'>" + tickets.map((id) => { const n = R.tickets?.filter((x) => x === id).length ?? 0; return ware(id, 'div', n ? 'held ×' + n : money(ITEMS[id].price)); }).join('') + '</div>';
 }
 let catalogTab: 'daemons' | 'items' | 'deck' | 'payloads' | 'bonuses' | 'ice' = 'daemons';
@@ -1250,6 +1255,7 @@ const billHtml = (sc: Score) => "<table class='calc'><tr><td>targets</td><td><sp
   + (sc.pay ? '<tr><td>' + payName(sc.pay[0], sc.pay[1]) + '</td><td>' + (fmtEffect(sc.pay[2]) || "<span class='meta'>—</span>") + '</td></tr>' : '')
   + sc.fired.map(([id, e]) => '<tr><td>' + dmnName(id) + '</td><td>' + fmtEffect(e) + '</td></tr>').join('')
   + sc.gear.map(([id, e]) => "<tr><td><span class='gname'>" + ITEMS[id].name + '</span></td><td>' + fmtEffect(e) + '</td></tr>').join('')
+  + (sc.deck ? '<tr><td>deck</td><td>' + fmtEffect(sc.deck) + '</td></tr>' : '')
   + (sc.svc ? "<tr><td><span class='svc'>service</span></td><td>" + fmtEffect(sc.svc) + '</td></tr>' : '')
   + sc.ice.map(([id, e]) => "<tr><td><i class='iceTag'>" + ICE[id].name + '</i></td><td>' + fmtEffect(e) + '</td></tr>').join('')
   + (sc.charge ? '<tr><td>×2 data charge</td><td>' + fmtEffect({ mult: 2 }) + '</td></tr>' : '') + '</table>';
@@ -1380,7 +1386,7 @@ function showShop(restock = true) {
       : R.freeRerolls ? '>' + REROLL_ICO + "<span class='bnt'>bonus</span> Reroll · free ×" + R.freeRerolls : off(rerollCost(R)) + '>' + REROLL_ICO + 'Reroll · ' + cr(rerollCost(R))) + '</button></div>' : '')
     + "<div class='wares shelf" + (R.zipOpen ? ' mini' : '') + "'>" + R.shelf.map((id) => lockTag(id, ware(id, 'button', cr(ITEMS[id].price) + (shelfFull(id) ? ('ticket' in ITEMS[id] ? ' · stash full' : ' · rack full') : ''),
       (R.credits < ITEMS[id].price || shelfFull(id) ? ' poor' : '') + (id === R.hold ? ' locked' : '')))).join('')
-    + (R.shelf.length ? '' : "<div class='dslot empty'>sold out</div>") + '</div>' + hotkeyZone() + upsZone() + zipZone() + "<div class='row'>"
+    + (R.shelf.length ? '' : "<div class='dslot empty'>sold out</div>") + '</div>' + ticketZone() + hotkeyZone() + upsZone() + zipZone() + "<div class='row'>"
     + "<span class='meta shopCr'>credits " + money(R.credits) + '</span>'
     + "<button class='btn' id='viewMatrix'>View matrix</button><button class='btn' id='shopCatalog'>Catalog</button><button class='btn' id='leaveShop'" + (over ? " disabled aria-describedby='svcOver'" : '') + '>Continue ›</button></div>'
     + (over ? "<p class='meta svcOver' id='svcOver'>Your service needs " + cpuOf(R.service!) + '% CPU, the server has ' + serverCap(R.items) + '%. Edit the service or upgrade the server to continue.</p>' : ''));
@@ -1391,6 +1397,7 @@ function showShop(restock = true) {
   $('modalBox').querySelectorAll<HTMLElement>('.shelf .ware').forEach((b, i) => {
     b.onclick = () => { if (buy(R, R.shelf[i])) showShop(false); };
   });
+  document.getElementById('buyTicket')?.addEventListener('click', () => { if (buy(R, R.ticket!)) showShop(false); });
   document.getElementById('reroll')?.addEventListener('click', () => { if (stockShop(R, true)) showShop(false); });
   $('modalBox').querySelectorAll<HTMLElement>('[data-lock]').forEach((l) => {
     const go = (e: Event) => { e.stopPropagation(); e.preventDefault(); if (lockItem(R, l.dataset.lock as ItemId)) showShop(false); };
@@ -1477,6 +1484,13 @@ const hotkeyZone = () => !R.hotkey && (R.items.includes('hotkey') || R.items.inc
   ? "<div class='zipzone'><p class='meta zhead'>hotkey · bind a payload, it plays higher while installed</p><div class='row'>"
     + (Object.keys(PAYLOADS) as PayloadId[]).map((id) => "<button class='btn' data-hotkey='" + id + "'>" + payName(id, payLevel(R, id)) + '</button>').join('') + '</div></div>'
   : '';
+// The ticket on sale: its own place under the shelf, one per visit.
+const ticketZone = () => {
+  if (!R.deck || !R.ticket) return '';
+  const it = ITEMS[R.ticket], held = R.tickets?.length ?? 0, full = held >= TICKETS_MAX;
+  return "<div class='upszone tkzone hw'>" + gear(R.ticket) + '<p><b>' + it.name + '</b> <small>ticket · stash ' + held + '/' + TICKETS_MAX + '</small><br>' + rich(it.text)
+    + "</p><button class='btn' id='buyTicket'" + (full || R.credits < it.price ? ' disabled' : '') + '>' + (full ? 'Stash full' : 'Buy ticket · ' + money(it.price)) + '</button></div>';
+};
 // A spent UPS battery can be replaced in the shop.
 const upsZone = () => R.items.includes('ups') && R.upsUsed
   ? "<div class='upszone'><span class='drained'>" + gear('ups') + "</span><p><b>UPS</b> <small>battery spent · streaks unprotected</small></p><button class='btn' id='upsBattery'" + (R.credits < UPS_BATTERY ? ' disabled' : '') + '>Replace battery · ' + money(UPS_BATTERY) + '</button></div>'
@@ -1647,9 +1661,11 @@ const firmCard = (co: Company | undefined, i: number) => {
     : face('front', logo() + '<b>??? ????????</b><p>Classified. Breach the previous contract to unlock.</p>');
   // ICE no earlier company had.
   const known = COMPANIES.slice(0, i).flatMap((c) => [...c.ice, ...c.patches, ...(c.always ?? [])]), fresh = co && i ? [...co.ice, ...co.patches].filter((id) => !known.includes(id)) : [];
+  const deck = co && (runMode || deckRun) ? newDeck(deckCo({ company: i, shaped: deckRun })).length : 0;
   const back = co ? face('back', '<b>' + co.name + "</b><table class='frooms'><tr><th>room</th><th>size</th><th>matrices</th><th>quota</th></tr>"
     + roomsOf(i, deckRun).map((s) => '<tr><td>' + s.name + (s.ice ? ' ' + iceTags(s.ice) : '') + '</td><td>' + roomSize(s.size) + '</td><td>' + s.matrices + '</td><td>' + Math.round(baseQuota({ mode: runMode }, s.quota) / 5) * 5 + '</td></tr>').join('')
     + "</table><p class='meta'>" + LOOPS + ' iterations, quotas ×' + (runMode ? ROOTKIT_QUOTA.growth : QUOTA_GROWTH) + ' each</p>'
+    + (deck ? "<p class='meta'>deck: <b class='fdeck'>" + deck + '</b> codes, ' + deck / co.codes.length + ' of each</p>' : '')
     + (co.always ? "<p class='meta'>in every room:<br>" + iceTags(co.always) + '</p>' : '')
     + "<p class='meta'>boss ICE, one per run:<br>" + iceTags(co.ice, fresh) + '</p>' + "<p class='meta'>patches between iterations:<br>" + iceTags(co.patches, fresh) + '</p>'
     + (fresh.length ? "<p class='meta'><span class='newkey'>bold</span> = new in this contract</p>" : '') + (won && !runMode ? "<button class='fhint fmap'>map ›</button>" : '') + (isOpen(i) ? '' : lock)) : '';
@@ -2010,7 +2026,7 @@ function resumeRun(sv: SavedRun) {
   S.dealing = false;
   try {
     for (const a of sv.log) {
-      if ('r' in a) { armed = a.t ?? null; choose(a.r, a.c, !!a.a); } else if ('s' in a) doSplit(a.s, a.at); else if ('b' in a) doShift(a.b); else if ('w' in a) doRewind(); else if ('x' in a) useCharge(); else if ('m' in a) setMiner(R, a.m); else if ('k' in a) spendTicket(a.k, a.at); else disconnect();
+      if ('r' in a) { armed = a.t ?? null; choose(a.r, a.c, !!a.a); } else if ('s' in a) doSplit(a.s, a.at); else if ('b' in a) doShift(a.b); else if ('w' in a) doRewind(); else if ('x' in a) useCharge(); else if ('m' in a) setMiner(R, a.m); else if ('k' in a) spendTicket(a.k, a.at, a.i); else disconnect();
     }
   } finally { replaying = false; }
 }
@@ -2269,10 +2285,10 @@ function nextStage() {
 const focusGrid = () => document.querySelector<HTMLElement>('.cell.ok')?.focus();
 
 // A ticket from the stash; replayed from the save log like a pick.
-function spendTicket(id: TicketId, at?: [number, number]) {
-  if (!useTicket(B(), R, id, at)) return;
+function spendTicket(id: TicketId, at?: [number, number], i?: number) {
+  if (!useTicket(B(), R, id, at, i)) return;
   tk = null;
-  logAct(at ? { k: id, at } : { k: id });
+  logAct({ k: id, at, i }); // undefined keys drop out of the JSON save
   note(ITEMS[id].name + ' ticket · ' + (at ? rowName(at[0]) + '·' + colName(at[1]) : 'buffer slot ' + (M.slots!.at(-1)!.i + 1) + ' marked'));
   render();
 }
@@ -2561,7 +2577,7 @@ function playBill(sc: Score, room: string, before: number, goal: number) {
   const [td, tm, tt, trv, fill, stamp] = ['.td', '.tm', '.tt', '.trv', '.tfill', '.tstamp'].map(q);
   const rows = [...bill.rows];
   // One step per bill row, in billHtml's order: targets, payload, daemons, items, service, ICE, charge, then the sum.
-  const fx: Effect[] = [{ flat: sc.base }, ...(sc.pay ? [sc.pay[2]] : []), ...sc.fired.map((f) => f[1]), ...sc.gear.map((g) => g[1]), ...(sc.svc ? [sc.svc] : []), ...sc.ice.map((i) => i[1]), ...(sc.charge ? [{ mult: 2 }] : [])];
+  const fx: Effect[] = [{ flat: sc.base }, ...(sc.pay ? [sc.pay[2]] : []), ...sc.fired.map((f) => f[1]), ...sc.gear.map((g) => g[1]), ...(sc.deck ? [sc.deck] : []), ...(sc.svc ? [sc.svc] : []), ...sc.ice.map((i) => i[1]), ...(sc.charge ? [{ mult: 2 }] : [])];
   let data = 0, boost = 0, mult = 1, done = false;
   // Each number keeps the width of its widest step, so counting up never shifts the line.
   const w = [0, 0, 0];
