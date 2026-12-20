@@ -1338,8 +1338,36 @@ button.icebtn:hover .iceRule,button.icebtn:focus-visible .iceRule{background:col
 ::-webkit-scrollbar-thumb{background:var(--mint-dim);border:2px solid var(--panel);border-radius:0}
 ::-webkit-scrollbar-thumb:hover{background:var(--mint)}
 ::-webkit-scrollbar-corner{background:transparent}
-.bpicks{display:flex;flex-wrap:wrap;gap:6px;width:100%;margin-top:4px}
-.bpicks .btn{font-size:12px}
+/* Bonus reward: two reels of a fixed height, so the dialog never changes size; a landed one is the button that takes it. */
+.bslots{display:grid;grid-template-columns:1fr 1fr;gap:8px;width:100%;margin-top:4px}
+.result .bslot{--h:112px;position:relative;height:var(--h);box-sizing:content-box;padding:0;overflow:hidden;min-width:0;background:var(--bg);animation:none}
+.bslot:disabled{cursor:var(--cur)}
+.bface{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;height:var(--h);padding:6px;box-sizing:border-box;text-align:center}
+.bounty .bface b{font-size:17px;line-height:1.15;color:var(--mint)}
+.bface small{font-size:11px;line-height:1.3;color:var(--muted)}
+.bounty .bface.q b{font-size:28px;color:var(--mint-dim)}
+.bounty .bface:has(.tdeck) b{font-size:14px;color:var(--cyan)}
+.bstrip{position:absolute;inset:0 0 auto;animation:breel var(--ms) cubic-bezier(.12,.75,.2,1) both}
+@keyframes breel{to{transform:translateY(calc(var(--n)*-1*var(--h)))}}
+.bslot.rolling::after{content:"";position:absolute;inset:0;background:linear-gradient(var(--bg),transparent 26% 74%,var(--bg))}
+.result .bslot.landed{border-color:var(--mint-dim);animation:bland .42s ease-out}
+@keyframes bland{from{box-shadow:inset 0 0 26px var(--mint)}to{box-shadow:inset 0 0 0 transparent}}
+.result .bslot.landed:is(:hover,:focus-visible):not(:disabled),.result .bslot.taken{border-color:var(--mint);background:var(--mint-faint)}
+.bslot.lost{opacity:.3}
+.result #claim{width:100%;min-height:34px}
+/* The deck of tickets: two blank ones fanned behind, the top one changes every second. */
+.tdeck{position:relative;width:75px;height:46px}
+.tdeck>*{position:absolute;inset:0}
+.tdeck>i{inset:9px 5px;border:1px solid color-mix(in srgb,var(--cyan) 45%,transparent);border-radius:4px;background:var(--panel);transform:rotate(-9deg)}
+.tdeck>i+i{transform:rotate(8deg)}
+.tdeck>span{opacity:0;animation:tdeck 7s calc(var(--i)*1s) infinite backwards}
+.tdeck .gear{display:block;width:100%;height:auto}
+@keyframes tdeck{0%{opacity:0;transform:translateY(-5px)}3%,14.2%{opacity:1;transform:none}17%,to{opacity:0;transform:none}}
+.tkgot{display:flex;justify-content:center;gap:10px}
+.tkgot>*{width:100px;height:56px}
+.tkgot>span{display:grid;place-items:center;box-sizing:border-box;border:1px dashed var(--line);border-radius:6px;font-size:11px;color:var(--muted)}
+.ware:disabled{opacity:.42;cursor:var(--cur)}
+@media (prefers-reduced-motion:reduce){.result .bslot.landed,.tdeck>span{animation:none}.tdeck>i+i+span{opacity:1}}
 
 /* Ports: a holographic frame (a sheen of soft hues no single colour owns) and one moving effect, the ring:
    a port in your lane draws it in (the way in), its partner sends it out (the way out). */

@@ -15,7 +15,7 @@ import { cleanService, compileRules, cpuOf, blocksOf, regName, BLOCKS } from './
 import { editorHtml, mountEditor } from './serviceEditor';
 import {
   isServer, serverCap, serverVer, nextServer, ROOTKIT_NEEDS, buy, verOf, canExitRoom, exitRoom, exitCredit, EXIT_FULL_CREDIT, coverage, ROTATE_DATA, thumbData, prioId, firstTarget, PRIO_MULT, played, DAEMON_SLOTS, daemonSlots, DAEMONS, SLOTS_PER_CREDIT, IDLE_CAP, DATA_BY_LEN, finishMatrix, forSale, ITEMS, movePreview, newRunState, nextSection,
-  burnOf, COMPANIES, deckCo, roomsOf, companyOpen, withDeck, isBoss, LOOPS, PATCH_COVER, PATCH_DOUBLE, overtimeCarry, quota, QUOTA_GROWTH, growthOf, baseQuota, ROOTKIT_QUOTA, revealed, roomIce, sections, ICE, nodeData, offerPacks, type DaemonPack, rerollCost, swapCost, swapDaemon, scopeOf, streakOf, rarityOf, BOUNTIES, bountySpots, bountyMet, travelledOf, claimReward, BOUNTY_STACKS, REWARDS, rewardText, type BountyId, type RewardId, restartMatrix, RACK_MAX, slotCost, rackFull, unitsOf, usedSlots, sellFor, sellValue, olderVersions, sell, canSell, buySlot, scoreMatrix, sectionMatrix, splitTarget, rotateTarget, canSnapshot, takeSnapshot, nextSeed, canSplit, SPLIT_MIN, stockShop, lockItem,
+  burnOf, COMPANIES, deckCo, roomsOf, companyOpen, withDeck, isBoss, LOOPS, PATCH_COVER, PATCH_DOUBLE, overtimeCarry, quota, QUOTA_GROWTH, growthOf, baseQuota, ROOTKIT_QUOTA, revealed, roomIce, sections, ICE, nodeData, offerPacks, type DaemonPack, rerollCost, swapCost, swapDaemon, scopeOf, streakOf, rarityOf, BOUNTIES, bountySpots, bountyMet, travelledOf, claimReward, BOUNTY_STACKS, REWARDS, rewardText, rewardPatch, BOUNTY_CREDITS, BOUNTY_REROLLS, BOUNTY_TICKETS, type BountyId, type RewardId, restartMatrix, RACK_MAX, slotCost, rackFull, unitsOf, usedSlots, sellFor, sellValue, olderVersions, sell, canSell, buySlot, scoreMatrix, sectionMatrix, splitTarget, rotateTarget, canSnapshot, takeSnapshot, nextSeed, canSplit, SPLIT_MIN, stockShop, lockItem,
   logEvent, dmnFile, bonusKey, shareSquares, PAYLOADS, payloadFor, payLevel, payEffect, payFile, payBase, COMPILE_EVERY, setHotkey, rechargeUps, UPS_BATTERY, migratePayloads, buyZip, pickZip, zipSold, ZIP_PRICE, entryOf, entriesOpen, entryKey, needsStartChoice, setBossIce, setMiner, minerIdle, canDisconnect, ZIP_PICKS, type PayloadId, type Company, type Entry, type Patch, type Preview, type DaemonId, type Effect, type IceId, type ItemId, type MatrixCtx, type RunState, type Score,
 } from './roguelike';
 import {
@@ -1086,6 +1086,7 @@ const REWARD_NOTES: Record<RewardId, string> = {
   legend: 'the next daemon offer leads with a legendary (a rare if none is left)',
   double: 'spend it by hand on a later matrix to double its data',
   patch: 'levels the payload you played most this run, named on the button; usually +2, 1 in 4 times +3',
+  tickets: 'pick them from all the tickets, also two of a kind; only offered with room for both in the stash',
 };
 // A payload's example: a mini buffer (codes inside uploaded targets lit, shared ones brighter, empty slots dashed)
 // and its targets, ticked when uploaded.
@@ -2410,8 +2411,8 @@ function finish(sc: number, disconnected = false) {
     // A met bonus waits on the summary until its reward is rolled; the way on stays locked until then.
     const claim = met && (out === 'continue' || out === 'section' || out === 'loop');
     const bonus = !M.bounty ? '' : claim
-      ? "<div class='bounty met breward'><span class='bnt'>bonus met</span><b>" + BOUNTIES[M.bounty].name + "</b> <span class='bstate' id='reel'>reward ???</span>"
-        + "<button class='btn' id='claim'>Roll reward</button></div>"
+      ? "<div class='bounty met breward'><span class='bnt'>bonus met</span><b>" + BOUNTIES[M.bounty].name + "</b><div class='bslots'>" + "<button class='btn bslot' disabled><span class='bface q'><b>?</b></span></button>".repeat(2)
+        + "</div><button class='btn go' id='claim'>Roll reward</button></div>"
       : "<p class='meta'>bonus " + (met ? 'met' : 'missed') + ' · ' + BOUNTIES[M.bounty].name + '</p>';
     const cpl = compileOf(bill, true);
     const credits = R.earned.map(line).join('') + (cpl?.up ? "<p class='meta cplup'>▲ Compiler · " + payFile(cpl.id) + ' is now Lv' + payBase(R, cpl.id) + '</p>' : '') + bonus
@@ -2451,26 +2452,75 @@ function finish(sc: number, disconnected = false) {
   showResult(win, html);
 }
 
-// The reel runs through the rewards and lands on the two the matrix seed drew; the player takes one, which pays it and
-// frees the way on.
+// What a reward shows in its slot: a title and a line. Both fit the slot's fixed height on a phone.
+const rewardFace = (id: RewardId): [string, string] => {
+  if (id === 'patch') { const [p, n] = rewardPatch(R); return ['+' + n + ' Lv', payFile(p) + ', most played']; }
+  return {
+    cash: ['+$' + BOUNTY_CREDITS, 'credits right away'], rerolls: [BOUNTY_REROLLS + ' rerolls', 'free, in the shop'], stack: ['+' + BOUNTY_STACKS + ' stacks', 'on every streak daemon'],
+    legend: [rewardText(R, id) === REWARDS.legend ? 'Legendary' : 'Rarest left', 'in the next daemon offer'], double: ['×2 data', 'charge for a later matrix'],
+    tickets: [BOUNTY_TICKETS + ' tickets', 'you choose both'],
+  }[id] as [string, string];
+};
+const TICKET_IDS = (Object.keys(ITEMS) as ItemId[]).filter((id) => 'ticket' in ITEMS[id]) as TicketId[];
+// A small deck of tickets; the top one keeps changing.
+const ticketDeck = () => "<span class='tdeck'><i></i><i></i>" + TICKET_IDS.map((id, i) => "<span style='--i:" + i + "'>" + gear(id) + '</span>').join('') + '</span>';
+const bface = (id: RewardId) => { const [t, s] = rewardFace(id); return "<span class='bface'>" + (id === 'tickets' ? ticketDeck() : '') + '<b>' + t + '</b><small>' + s + '</small></span>'; };
+
+// Two reels run through the rewards and stop one after the other on the two the matrix seed drew; the player takes one,
+// which pays it and frees the way on.
 function rollReward(bounty: BountyId, picks: RewardId[]) {
-  // The bonus row, not the dialog: the catalog may be open over a detached summary when the reel lands.
-  const btn = $('claim') as HTMLButtonElement, reel = $('reel'), row = btn.parentElement!, names = Object.values(REWARDS);
+  // The bonus row, not the dialog: the catalog may be open over a detached summary when a reel lands.
+  const btn = $('claim') as HTMLButtonElement, slots = [...btn.parentElement!.querySelectorAll<HTMLButtonElement>('.bslot')];
+  const pool = [...new Set([...(Object.keys(REWARDS) as RewardId[]).filter((id) => id !== 'stack' && id !== 'tickets'), ...picks])];
   btn.disabled = true;
-  let k = 0;
-  const spin = setInterval(() => { reel.textContent = names[k++ % names.length]; }, 70);
-  setTimeout(() => {
-    clearInterval(spin);
-    reel.textContent = 'pick one';
-    btn.outerHTML = "<span class='bpicks'>" + picks.map((p) => "<button class='btn' data-pick='" + p + "'>" + rewardText(R, p) + '</button>').join('') + '</span>';
-    row.querySelectorAll<HTMLElement>('[data-pick]').forEach((b) => {
-      b.onclick = () => {
-        reel.textContent = rewardText(R, claimReward(R, bounty, b.dataset.pick as RewardId));
-        row.querySelector('.bpicks')?.remove();
-        $('modalBox').querySelectorAll<HTMLButtonElement>('.row .btn').forEach((x) => { x.disabled = false; });
-      };
+  btn.textContent = 'rolling…';
+  const take = (slot: HTMLElement, id: RewardId, tickets?: TicketId[]) => {
+    const got = claimReward(R, bounty, id, tickets);
+    slots.forEach((b) => { b.disabled = true; b.classList.add(b === slot ? 'taken' : 'lost'); });
+    btn.textContent = (tickets ? tickets.map((t) => ITEMS[t].name).join(' + ') : rewardFace(got)[0]) + ' taken';
+    $('modalBox').querySelectorAll<HTMLButtonElement>('.row .btn').forEach((x) => { x.disabled = false; });
+  };
+  const land = (i: number) => {
+    const b = slots[i];
+    b.innerHTML = bface(picks[i]);
+    b.classList.remove('rolling');
+    b.classList.add('landed');
+    if (i < slots.length - 1) return;
+    btn.textContent = 'pick one';
+    slots.forEach((x, j) => {
+      x.disabled = false;
+      x.onclick = () => (picks[j] === 'tickets' ? chooseTickets((t) => take(x, 'tickets', t)) : take(x, picks[j]));
     });
-  }, 1200);
+  };
+  slots.forEach((b, i) => {
+    const n = 10 + i * 6, ms = still() ? 0 : 850 + i * 550;
+    if (ms) {
+      b.classList.add('rolling');
+      b.innerHTML = "<span class='bstrip' style='--n:" + n + ';--ms:' + ms + "ms'>" + Array.from({ length: n }, (_, k) => bface(pool[(k + i * 2) % pool.length])).join('') + bface(picks[i]) + '</span>';
+    }
+    setTimeout(land, ms, i);
+  });
+}
+
+// The ticket reward: pick both from all tickets, two of a kind too. Back returns to the two rewards; nothing is paid before Take.
+function chooseTickets(done: (t: TicketId[]) => void) {
+  const box = $('modalBox'), kept = [...box.childNodes], got: TicketId[] = [];
+  const back = () => box.replaceChildren(...kept);
+  box.innerHTML = '<h2>Choose ' + BOUNTY_TICKETS + " tickets</h2><div class='tkgot'></div><div class='catbody'><div class='wares'>" + TICKET_IDS.map((id) => ware(id, 'button', 'add')).join('')
+    + "</div></div><div class='row'><button class='btn' id='tkBack'>‹ Back</button><button class='btn go' id='tkTake'>Take tickets</button></div>";
+  const sync = () => {
+    box.querySelector('.tkgot')!.innerHTML = Array.from({ length: BOUNTY_TICKETS }, (_, i) => (got[i]
+      ? "<button class='tkt' aria-label='Remove " + ITEMS[got[i]].name + "'>" + gear(got[i]) + '</button>' : '<span>ticket ' + (i + 1) + '</span>')).join('');
+    box.querySelectorAll<HTMLElement>('.tkgot .tkt').forEach((b, i) => { b.onclick = () => { got.splice(i, 1); sync(); }; });
+    const full = got.length === BOUNTY_TICKETS;
+    box.querySelectorAll<HTMLButtonElement>('.ware').forEach((b) => { b.disabled = full; });
+    ($('tkTake') as HTMLButtonElement).disabled = !full;
+  };
+  box.querySelectorAll<HTMLElement>('.ware').forEach((b, i) => { b.onclick = () => { got.push(TICKET_IDS[i]); sync(); }; });
+  $('tkBack').onclick = back;
+  $('tkTake').onclick = () => { back(); done(got); };
+  sync();
+  box.querySelector<HTMLElement>('.ware')!.focus({ preventScroll: true });
 }
 
 // The first completion of a matrix or sprint counts (for links and records); losses aren't saved, so you can keep

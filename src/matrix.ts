@@ -5,7 +5,7 @@ import { BLOCK, type Puzzle } from './generator';
 import { SLEEP_DATA, type TicketSlot, type Token } from './deck';
 import { fire, newSvcState, type Ev, type Service, type SvcState } from './service';
 import {
-  beltRow, beltSrc, bountyFor, bountyHere, burnOf, cutMarks, DATA_BY_LEN, dealRunMatrix, edgesOf, globTarget, isCorner, fitPaint, placeCells, plantRepeat, played, radarAt, radarBeam, rewardsFor, roomIce, sections, serverCap, sideDoor, trapCell, touches, isPacked, PACKERS,
+  beltRow, beltSrc, bountyFor, bountyHere, burnOf, cutMarks, DATA_BY_LEN, dealRunMatrix, edgesOf, globTarget, isCorner, fitPaint, placeCells, plantRepeat, played, radarAt, radarBeam, rewardsFor, ticketRoom, roomIce, sections, serverCap, sideDoor, trapCell, touches, isPacked, PACKERS,
   type BountyId, type DaemonId, type IceId, type ItemId, type Radar, type RewardId, type RunState,
 } from './roguelike';
 
@@ -168,7 +168,7 @@ export function dealBoard(seed: number, s: RunState): Board {
   const m: ItemState = {
     ...emptyItems(), nodes: cells.nodes, trap: roomIce(s).includes('honeypot') ? trapCell(seed, puzzle, [cells.wild, ...cells.nodes, ...cells.cash]) : undefined, radar: roomIce(s).includes('radar') ? radarBeam(seed, puzzle) : undefined, worth, rep, cash: cells.cash,
     rewind: has('rewind'), cuts: cutMarks(seed, puzzle.targets), wild: has('wildcard2'), split: has('split1') || has('split2'), jump: has('bridge') || has('bridge2'),
-    loop: has('loopback1') || has('loopback2'), mux: has('mux'), shift: has('bitshift'), bounty: bountyHere(s) ? bountyFor(seed, s.items) : undefined, rewards: rewardsFor(seed, s.daemons),
+    loop: has('loopback1') || has('loopback2'), mux: has('mux'), shift: has('bitshift'), bounty: bountyHere(s) ? bountyFor(seed, s.items) : undefined, rewards: rewardsFor(seed, s.daemons, ticketRoom(s)),
   };
   const b: Board = { puzzle, run: startRun(s), m, armed: null, ctx: ctxOf(s), over: false };
   if (b.ctx.svc) { m.svc = newSvcState(s.svcKept); serve(b, 'start'); }

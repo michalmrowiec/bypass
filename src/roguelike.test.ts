@@ -5,7 +5,7 @@ import { BLOCK, generate } from './generator';
 import {
   buy, canExitRoom, exitRoom, EXIT_CREDIT, EXIT_FULL_CREDIT, DATA_BY_LEN, daemonsAfterMatrix, endMatrix, finishMatrix, forSale, matrixData, movePreview, newRunState, nextSection, offerPacks, played, shareSquares,
   beltRow, LOOPS, NO_PORT_ICE, sections, burnOf, COMPANIES, roomIce, companyOpen, quota, revealed, coverage, cutMarks, dealRunMatrix, placeCells, sideDoor, swapDaemon, SWAP_COST, swapCost, scoreMatrix, buySlot, restartMatrix, sell, slotCost, RACK_BASE, sectionMatrix, SHELF, fitPaint, splitTarget, canSplit, stockShop, lockItem,
-  setMiner, minerIdle, entryOf, payLevel, setBossIce, canDisconnect, needsStartChoice, DAEMONS, bountyMet, claimReward, rewardsFor, bountyFor, bountyHere, BOUNTIES_PER_LOOP, plantRepeat, rarityOf, daemonSlots, DAEMON_SLOTS, trapCell, firstTargetData, sellValue, payloadFor, PAYLOADS, rewardPatch, rewardText, migratePayloads, buyZip, pickZip, zipSold, ZIP_PRICE, type DaemonId, type ItemId,
+  setMiner, minerIdle, entryOf, payLevel, setBossIce, canDisconnect, needsStartChoice, DAEMONS, bountyMet, claimReward, rewardsFor, ticketRoom, bountyFor, bountyHere, BOUNTIES_PER_LOOP, plantRepeat, rarityOf, daemonSlots, DAEMON_SLOTS, trapCell, firstTargetData, sellValue, payloadFor, PAYLOADS, rewardPatch, rewardText, migratePayloads, buyZip, pickZip, zipSold, ZIP_PRICE, type DaemonId, type ItemId,
 } from './roguelike';
 
 const SECTIONS = COMPANIES[0].sections;
@@ -968,9 +968,18 @@ describe('round 3: All-in, Overtime, Repeater, rewards', () => {
       const [a, b] = rewardsFor(seed);
       expect(a).not.toBe(b);
       expect([a, b]).not.toContain('stack');
+      expect([a, b]).not.toContain('tickets');
       expect(rewardsFor(seed, ['heartbeat'])).toHaveLength(2);
     }
   });
+});
+
+it('the ticket reward needs room for both tickets and puts the chosen ones in the stash', () => {
+  const s = newRunState(1);
+  expect(ticketRoom(s)).toBe(true);
+  expect(Array.from({ length: 100 }, (_, i) => rewardsFor(i, [], true)).flat()).toContain('tickets');
+  expect(claimReward(s, 'clean', 'tickets', ['t_zip', 't_zip'])).toBe('tickets');
+  expect([s.tickets, ticketRoom(s)]).toEqual([['t_zip', 't_zip'], false]);
 });
 
 describe('bonus matrices', () => {

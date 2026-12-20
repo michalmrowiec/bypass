@@ -3,7 +3,7 @@ import { backupData, backupText, load, parseBackup, restoreBackup, save } from '
 
 // Bump when a save can hold something an older build does not know (new content id, RunState field or RUN_V):
 // sites are updated separately, and an older build must not load or overwrite such a save.
-export const SAVE_V = 3;
+export const SAVE_V = 4;
 
 export type Data = Record<string, string>;
 export interface Remote { rev: number; v: number; data: Data; at: number }

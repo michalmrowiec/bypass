@@ -194,6 +194,7 @@ Każda matryca z uploadem gra jeden payload, najwyższy pasujący z listy. Pozio
   - +2 stacki na każdym daemonie ze streakiem (tylko gdy masz taki daemon);
   - paczka LEGENDARY ×2 zamiast następnej oferty (gdy legend już brak: najrzadsze, co zostało);
   - +2 poziomy (25%: +3) najczęściej granego payloadu;
+  - 2 bileciki do wyboru ze wszystkich, też dwa takie same (tylko gdy w schowku są 2 wolne miejsca);
   - **ładunek ×2 data**: consumable w cyjanowej ramce, aktywowany ręcznie na dowolnej późniejszej matrycy, 1 na matrycę, ładunki się zbierają.
 - Odebrane bonusy są oznaczone w następnej ofercie i sklepie. Pokój, w którym był bonus, ma szary badge w kontrakcie.
 

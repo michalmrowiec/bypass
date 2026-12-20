@@ -996,8 +996,8 @@ export function finishMatrix(s: RunState, ctx: MatrixCtx, disconnected: boolean)
 }
 
 // Pays a met bonus once the player claims it on the summary; after the streaks moved, so a stack reward is not overwritten.
-export const claimReward = (s: RunState, bounty: BountyId, reward: RewardId) => {
-  const id = payReward(s, 'bonus · ' + BOUNTIES[bounty].name, reward);
+export const claimReward = (s: RunState, bounty: BountyId, reward: RewardId, tickets: TicketId[] = []) => {
+  const id = payReward(s, 'bonus · ' + BOUNTIES[bounty].name, reward, tickets);
   logEvent(s, 'bonus · ' + BOUNTIES[bounty].name + ' · ' + REWARDS[id]);
   return id;
 };
@@ -1007,6 +1007,7 @@ export const claimReward = (s: RunState, bounty: BountyId, reward: RewardId) => 
 export const BOUNTY_CREDITS = 5;
 export const BOUNTY_REROLLS = 3;
 export const BOUNTY_STACKS = 2;
+export const BOUNTY_TICKETS = 2;
 export const BOUNTIES = {
   surgical: { name: 'Surgical', text: (c?: MatrixCtx) => (c?.par ? 'every target in ' + c.par + ' picks or fewer' : 'every target in no more picks than the planted route'), met: (f: Facts, c: MatrixCtx) => f.all && f.picks <= (c.par ?? 0) },
   corners: { name: 'Corners', text: () => 'start and end in a corner', met: (f: Facts, c: MatrixCtx) => !!f.done.length && isCorner(c.path[0], c.n, c.mask) && isCorner(c.path[c.path.length - 1], c.n, c.mask) },
@@ -1044,6 +1045,7 @@ export const REWARDS = {
   legend: 'a legendary daemon in the next offer',
   double: 'a ×2 data charge for a later matrix',
   patch: '+2 or +3 Lv to your most played payload',
+  tickets: BOUNTY_TICKETS + ' tickets of your choice',
 };
 export type RewardId = keyof typeof REWARDS;
 export const BOUNTY_PATCH_ODDS = 0.25; // chance the patch reward adds 3 levels instead of 2
@@ -1059,13 +1061,14 @@ export const rewardText = (s: RunState, id: RewardId) => {
   const [p, n] = rewardPatch(s);
   return '+' + n + ' Lv to your most played payload (' + payFile(p) + ')';
 };
-// The two rewards a met bonus offers, drawn per matrix; stacks only come up with a streak daemon installed.
-export const rewardsFor = (seed: number, daemons: DaemonId[] = []): RewardId[] => {
-  const ids = (Object.keys(REWARDS) as RewardId[]).filter((id) => id !== 'stack' || daemons.some((d) => streakOf(d)));
+export const ticketRoom = (s: RunState) => !!s.deck && (s.tickets?.length ?? 0) + BOUNTY_TICKETS <= TICKETS_MAX;
+// The two rewards a met bonus offers, drawn per matrix; stacks only come up with a streak daemon installed, tickets with room in the stash.
+export const rewardsFor = (seed: number, daemons: DaemonId[] = [], tickets = false): RewardId[] => {
+  const ids = (Object.keys(REWARDS) as RewardId[]).filter((id) => (id !== 'stack' || daemons.some((d) => streakOf(d))) && (id !== 'tickets' || tickets));
   return shuffled(ids, rng(hashStr(seed + '/reward'))).slice(0, 2);
 };
 // No streak daemon installed: the stack reward pays credits instead. Returns what was actually paid.
-function payReward(s: RunState, why: string, id: RewardId): RewardId {
+function payReward(s: RunState, why: string, id: RewardId, tickets: TicketId[]): RewardId {
   const streaks = s.daemons.filter((d) => streakOf(d));
   const note = (text: string) => s.earned.push([why + ' · ' + text, 0]);
   if (id === 'stack' && !streaks.length) id = 'cash';
@@ -1074,6 +1077,7 @@ function payReward(s: RunState, why: string, id: RewardId): RewardId {
   else if (id === 'double') { s.charges = (s.charges ?? 0) + 1; note(REWARDS.double); }
   else if (id === 'stack') { for (const d of streaks) s.stacks[d] = (s.stacks[d] ?? 0) + BOUNTY_STACKS; note(REWARDS.stack); }
   else if (id === 'patch') { const [p, n] = rewardPatch(s); note(rewardText(s, id)); (s.payLevels ??= {})[p] = payBase(s, p) + n; }
+  else if (id === 'tickets') { (s.tickets ??= []).push(...tickets); note(tickets.map((t) => ITEMS[t].name).join(' + ') + ' tickets'); }
   else earn(s, why, BOUNTY_CREDITS);
   (s.bonus ??= []).push(id);
   return id;
