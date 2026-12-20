@@ -384,10 +384,10 @@ button.charge:hover{color:var(--ink);border-color:var(--cyan)}
 /* Daemon cards: the icon sits in the top-left corner like an app's, centred on the name line; the text gets the full width. */
 .dbody>.ico{position:absolute;top:8px;left:10px;width:22px;height:22px;padding:2px}
 .dmain>b{text-indent:28px}
-/* Mouse only: installed daemons (in play and beside offers/shop) cascade like windows, each folded to its title bar with a small icon and its state.
+/* Mouse, and phones for the sake of space: installed daemons (in play and beside offers/shop) cascade like windows, each folded to its title bar with a small icon and its state.
    Pointing at a title bar brings that card to the front over the others, nothing moves; a click opens it and pushes the rest down.
    The last one is always open. No tilt here. Opaque cards, dimmed by brightness instead, so covered ones do not show through. */
-@media (hover:hover){
+@media (hover:hover),(max-width:760px){
   /* No gap between title bars: a pointer in a gap would drop the card it just left back for a moment. */
   :is(#daemons,.dfold){gap:0}
   :is(#daemons,.dfold) .dslot.open{margin-bottom:4px}
@@ -1501,3 +1501,42 @@ button.slot:is(:hover,:focus-visible){background:color-mix(in srgb,var(--cyan) 2
 .dkt.m-dual small:not(.dkpot){color:var(--mint)}
 .dkt.m-keep{text-decoration:underline 2px var(--boost);text-underline-offset:3px}
 .dkt .dkpot{color:var(--data);opacity:1}
+
+/* Phones: tighter frames and the rooms in one row to swipe, so the matrix, buffer and targets fit one screen. */
+@media (max-width:760px){
+  body{padding-left:max(8px,env(safe-area-inset-left,0px));padding-right:max(8px,env(safe-area-inset-right,0px));padding-block:8px 32px}
+  .wrap,.board,.side{gap:16px}
+  .pane{padding:14px 10px 10px}
+  .bar{padding:6px 8px 4px;gap:4px}
+  .brand{flex:1 1 100%;flex-wrap:nowrap;gap:6px}
+  .brand h1{font-size:18px}
+  .brand .stylebtn:first-of-type{margin-left:auto}
+  #meta{flex:1;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+  .brand .stylebtn{padding:4px 6px;font-size:12px;white-space:nowrap}
+  .wrap:has(#steps:not([hidden])) #meta{display:none} /* the contract pane says the same */
+  .bar .modes{flex:1 1 100%;flex-wrap:nowrap}
+  .bar .modes .btn{flex:1 1 auto;min-height:34px;padding:3px 4px}
+  #steps .steplist{flex-wrap:nowrap;gap:6px;overflow-x:auto;scrollbar-width:none}
+  #steps .steplist::-webkit-scrollbar{display:none}
+  #steps .steplist>*{flex:none}
+  #steps .credits{position:absolute;top:auto;left:12px;right:auto;bottom:11px;margin:0}
+  #steps .tally{margin-top:6px}
+  #quick{margin-bottom:6px;scrollbar-width:none}
+  #quick .tkt{flex:none;width:76px}
+  .board{scroll-margin-top:12px}
+  .hint{margin-bottom:6px}
+  #peek{margin-top:2px}
+  .paypanel:not([open]){position:absolute;right:10px;bottom:10px;margin:0}
+  .targets{gap:4px}
+  #ticketPane{display:none} /* tickets are in the strip above the matrix */
+  #status{order:1}
+  .side>.result{order:1}
+  #daemonPane{order:2}
+  #daemons .dslot.empty{min-height:30px;margin-top:6px}
+  .overlay{padding:8px}
+  .modal.result{padding:12px 10px}
+  .owned .chips{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px}
+  .owned .chips .gear{display:none}
+  .owned .chips>.btn{grid-column:1/-1}
+  .unit.bay,.unit.blank{min-height:34px;height:34px}
+}

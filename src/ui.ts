@@ -390,7 +390,7 @@ function render() {
   }
   // Roving tabindex: the grid is one Tab stop, arrows move inside it.
   (g.querySelector<HTMLElement>('.cell.ok') ?? g.querySelector<HTMLElement>('.cell')!).tabIndex = 0;
-  $('laneLabel').textContent = offer.length ? 'choose a daemon' : armed === 'wild' ? 'place ** on any free cell' : armed === 'shift' ? 'rotate a target' : armed === 'split' ? 'cut a target'
+  $('laneLabel').textContent = offer.length ? 'choose a daemon' : tk ? ITEMS[tk].name.toLowerCase() + (TICKET_MOD[tk] ? ' · choose a code on the board' : ' · choose a buffer slot') : armed === 'wild' ? 'place ** on any free cell' : armed === 'shift' ? 'rotate a target' : armed === 'split' ? 'cut a target'
     : armed === 'jump' ? 'bridge: pick ' + (jumpAny(B()) ? 'any free cell' : 'a free cell next to your last pick') : armed === 'mux' ? 'mux: pick in the row or column of your last pick' : armed === 'loop' ? 'loopback: pick a used cell' + (loopAny(B()) ? '' : ' in your lane') : S.over ? 'session closed'
     : doorOpen() ? 'pick on any edge' : free ? 'pick in row ' + rowName(free[0]) + ' or col ' + colName(free[1])
     : axis === 'row' ? 'pick in row ' + rowName(idx) + (w ? ' · ' + (S.run.half ? 'B' : 'A') : '') : 'pick in col ' + colName(idx) + (w ? ' · ' + (idx < w ? 'A' : 'B') : '');
@@ -428,10 +428,10 @@ function render() {
   $('ticketLabel').textContent = 'tickets ' + (R.tickets?.length ?? 0) + '/' + TICKETS_MAX;
   tks.innerHTML = !R.tickets?.length ? "<span class='meta'>none · the shop sells them; use one before your first pick</span>" : R.tickets.map((id, i) => "<button class='tkt hw' aria-label='" + ITEMS[id].name + " ticket' data-ticket='" + i + "' aria-pressed='" + (tk === id && R.tickets!.indexOf(id) === i) + "'" + (tkOpen ? '' : ' disabled')
     + " data-tip='" + ITEMS[id].name + ' · ' + ITEMS[id].text + "'>" + gear(id, true) + '</button>').join('');
-  tks.querySelectorAll<HTMLButtonElement>('.tkt').forEach((b) => { b.onclick = () => { const id = R.tickets![+b.dataset.ticket!]; tk = tk === id ? null : id; render(); }; });
+  wireTickets(tks);
   $('payNow').hidden = S.mode !== 'run' || S.over;
   $('payNow').innerHTML = pay ? 'payload ' + payName(pay, payLevel(R, pay)) + ' ' + fmtEffect(payEffect(pay, payLevel(R, pay)))
-    : "<span class='meta'>payload · upload a target to make one</span>";
+    : "<span class='meta'>payload · none yet</span>";
   // Folded list of payloads under the buffer (run only): level, plays this run, bonus; the live one is lit.
   $('payPanel').hidden = S.mode !== 'run';
   if (S.mode === 'run') {
@@ -931,9 +931,13 @@ function renderDaemons() {
   };
   // Phones: ready tools also sit above the matrix, so the rack at the bottom needs no scrolling.
   // Kept (empty) while any tool is owned, so the matrix does not jump under the finger.
-  $('quick').hidden = S.mode !== 'run' || !units.some((u) => u.t);
+  // Held tickets share the strip; it then stays for the whole matrix, also once they are used.
+  const here = bonusKey(R.loop, R.section, played(R)), held = R.tickets?.length ?? 0;
+  if (held) tkStrip = here;
+  $('quick').hidden = S.mode !== 'run' || !(units.some((u) => u.t) || tkStrip === here);
   $('quick').innerHTML = ready.map((u) => "<button class='qtool" + (u === on ? ' armed' : '') + (u.t === 'wild' || u.t === 'split' || u.t === 'shift' || u.t === 'sim' ? ' pre' : '')
-    + "' data-tool='" + u.t + "' aria-pressed='" + (u === on) + "'>" + gear(u.id) + '<span>' + ITEMS[u.id].name + '</span></button>').join('');
+    + "' data-tool='" + u.t + "' aria-pressed='" + (u === on) + "'>" + gear(u.id) + '<span>' + ITEMS[u.id].name + '</span></button>').join('') + (held && !S.run.path.length ? $('tickets').innerHTML : '');
+  wireTickets($('quick'));
   $('quick').querySelectorAll<HTMLElement>('.qtool').forEach((el) => { el.onclick = () => use(el.dataset.tool!); });
   $('items').querySelectorAll<HTMLElement>('.unit.hw').forEach((el, i) => {
     // A ready Bridge lights the cells it can reach while pointed at; a Mux only the line it adds.
@@ -1211,6 +1215,12 @@ function overtimeNote(got: number) {
   return bits.length ? "<span class='ot c-cron'>overtime · " + bits.join(' · ') + '</span>' : '';
 }
 
+// The ticket buttons, in their own pane and (on phones) in the strip above the matrix.
+let tkStrip = '';
+function wireTickets(el: HTMLElement) {
+  el.querySelectorAll<HTMLButtonElement>('.tkt').forEach((b) => { b.onclick = () => { const id = R.tickets![+b.dataset.ticket!]; tk = tk === id ? null : id; render(); }; });
+}
+
 // Contract stepper: rooms in order, one box per matrix with the score it banked; the live box is the matrix in play.
 function renderSteps() {
   const live = S.over ? null : scoreMatrix(runCtx(), R).total;
@@ -1236,6 +1246,12 @@ function renderSteps() {
     return "<div class='step " + state + "'><span class='sname'>" + sec.name + ' ' + iceTags(shownIce(i)) + bonusTags(i) + "</span><span class='squota'>"
       + (state ? "<b class='" + (total >= quota(R, i) ? 'met' : '') + "'>" + total + '</b>/' : 'quota ') + quota(R, i) + "</span><div class='boxes'>" + boxes + '</div></div>';
   }).join("<span class='sarrow' aria-hidden='true'>›</span>");
+  // Phones: the rooms are one row to swipe; a new room slides into the middle.
+  const list = $('stepList'), at = R.seed + '/' + R.loop + '/' + R.section, step = list.querySelector<HTMLElement>('.step.now');
+  if (step && list.dataset.at !== at && list.scrollWidth > list.clientWidth) {
+    list.dataset.at = at;
+    list.scrollLeft = step.offsetLeft - (list.clientWidth - step.offsetWidth) / 2;
+  }
   // The room's data tally, big: white until the quota is met, then green.
   const got = R.data + (live ?? 0), goal = quota(R);
   $('stepCr').textContent = 'credits $' + R.credits;
@@ -2764,6 +2780,8 @@ function resetRun() {
   doneSeen.clear();
   hideResult();
   pour();
+  // Phones: a new matrix starts with the board, buffer and targets on screen.
+  if (S.mode === 'run' && matchMedia('(max-width: 760px)').matches) document.querySelector('.board')!.scrollIntoView({ block: 'start' });
 }
 
 function setMode(m: Mode, seed = randomSeed(), challenge: number | null = null) {
