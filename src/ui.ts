@@ -426,12 +426,11 @@ function render() {
   const pay = S.mode === 'run' && !S.over ? payloadFor(runCtx()) : undefined;
   $('bufferLabel').textContent = 'buffer ' + buffer.length + '/' + l;
   // Deck tickets: usable before the first pick; an upgrade waits for a cell, clone and shred for a buffer slot.
-  const tks = $('tickets'), tkOpen = S.mode === 'run' && !S.over && !S.dealing && !S.run.path.length;
-  if (!tkOpen) tk = null;
+  const tks = $('tickets');
+  if (!ticketsOpen()) tk = null;
   $('ticketPane').hidden = S.mode !== 'run' || !R.deck;
   $('ticketLabel').textContent = 'tickets ' + (R.tickets?.length ?? 0) + '/' + TICKETS_MAX;
-  tks.innerHTML = !R.tickets?.length ? "<span class='meta'>none · the shop sells them; use one before your first pick</span>" : R.tickets.map((id, i) => "<button class='tkt hw' aria-label='" + ITEMS[id].name + " ticket' data-ticket='" + i + "' aria-pressed='" + (tk === id && R.tickets!.indexOf(id) === i) + "'" + (tkOpen ? '' : ' disabled')
-    + " data-tip='" + ITEMS[id].name + ' · ' + ITEMS[id].text + "'>" + gear(id, true) + '</button>').join('');
+  tks.innerHTML = !R.tickets?.length ? "<span class='meta'>none · the shop sells them; use one before your first pick</span>" : ticketBtns();
   wireTickets(tks);
   $('payNow').hidden = S.mode !== 'run' || S.over;
   $('payNow').innerHTML = pay ? 'payload ' + payName(pay, payLevel(R, pay)) + ' ' + fmtEffect(payEffect(pay, payLevel(R, pay)))
@@ -940,7 +939,7 @@ function renderDaemons() {
   if (held) tkStrip = here;
   $('quick').hidden = S.mode !== 'run' || !(units.some((u) => u.t) || tkStrip === here);
   $('quick').innerHTML = ready.map((u) => "<button class='qtool" + (u === on ? ' armed' : '') + (u.t === 'wild' || u.t === 'split' || u.t === 'shift' || u.t === 'sim' ? ' pre' : '')
-    + "' data-tool='" + u.t + "' aria-pressed='" + (u === on) + "'>" + gear(u.id) + '<span>' + ITEMS[u.id].name + '</span></button>').join('') + (held && !S.run.path.length ? $('tickets').innerHTML : '');
+    + "' data-tool='" + u.t + "' aria-pressed='" + (u === on) + "'>" + gear(u.id) + '<span>' + ITEMS[u.id].name + '</span></button>').join('') + (held && !S.run.path.length ? ticketBtns() : '');
   wireTickets($('quick'));
   $('quick').querySelectorAll<HTMLElement>('.qtool').forEach((el) => { el.onclick = () => use(el.dataset.tool!); });
   $('items').querySelectorAll<HTMLElement>('.unit.hw').forEach((el, i) => {
@@ -1222,6 +1221,10 @@ function overtimeNote(got: number) {
 
 // The ticket buttons, in their own pane and (on phones) in the strip above the matrix.
 let tkStrip = '';
+// Drawn anew for each place: every art has its own clip id, and a copy's id would point into the strip hidden on wide screens.
+const ticketsOpen = () => S.mode === 'run' && !S.over && !S.dealing && !S.run.path.length;
+const ticketBtns = () => (R.tickets ?? []).map((id, i) => "<button class='tkt hw' aria-label='" + ITEMS[id].name + " ticket' data-ticket='" + i + "' aria-pressed='" + (tk === id && R.tickets!.indexOf(id) === i) + "'" + (ticketsOpen() ? '' : ' disabled')
+  + " data-tip='" + ITEMS[id].name + ' · ' + ITEMS[id].text + "'>" + gear(id, true) + '</button>').join('');
 function wireTickets(el: HTMLElement) {
   el.querySelectorAll<HTMLButtonElement>('.tkt').forEach((b) => { b.onclick = () => { const id = R.tickets![+b.dataset.ticket!]; tk = tk === id ? null : id; render(); }; });
 }

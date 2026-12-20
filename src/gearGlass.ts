@@ -31,6 +31,7 @@ document.body.insertAdjacentHTML('afterbegin', `<svg width="0" height="0" style=
     <linearGradient id="tk-holo" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#8ff6ff"/><stop offset=".5" stop-color="#9fb8ff"/><stop offset="1" stop-color="#c3a6ff"/></linearGradient>
     <linearGradient id="tk-bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#1f3038"/><stop offset=".55" stop-color="#11181d"/><stop offset="1" stop-color="#1b2031"/></linearGradient>
     <linearGradient id="tk-edge" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#8ff6ff"/><stop offset=".35" stop-color="#2f8ea6"/><stop offset=".65" stop-color="#5a62b8"/><stop offset="1" stop-color="#c3a6ff"/></linearGradient>
+    <clipPath id="bs-mw"><rect x="28" y="34" width="79" height="22" rx="2"/></clipPath>
     <clipPath id="tk-top"><rect x="14" y="12" width="122" height="30"/></clipPath>${[0, 1, 2, 3, 4, 5, 6, 7].map((i) => `<clipPath id="tk-s${i}"><rect x="${34 + i * 10.3}" y="42" width="9.3" height="14"/></clipPath>`).join('')}</defs></svg>`);
 
 /* ---------- helpers ---------- */
@@ -513,7 +514,6 @@ function bitshift() {
   const row = (codes, cls) => `<g class="${cls}">` + codes.map((c, i) => `<rect x="${30 + i * 26}" y="37.5" width="23" height="15" rx="1.6" fill="#5af2a8" fill-opacity=".12" stroke="#5af2a8" stroke-opacity=".6" stroke-width=".6"/>${txt(41.5 + i * 26, 48, c, 8)}`).join('') + '</g>';
   s += withFill(sh, 'fill="url(#pd-case)"') + bevel(22, 24, 106, 36, 3) +
     `<text class="engr" x="28" y="32" font-size="4.6" style="fill:#aab4bd;opacity:.6">74HC595 · MIRROR</text>` +
-    `<clipPath id="bs-mw"><rect x="28" y="34" width="79" height="22" rx="2"/></clipPath>` +
     `<rect x="28" y="34" width="79" height="22" rx="2" fill="#05080a" stroke="#5af2a8" stroke-opacity=".3" stroke-width=".5"/>` +
     `<g clip-path="url(#bs-mw)">` + row(['4B', '7F', 'C9'], 'mfront') + row(['C9', '7F', '4B'], 'mback') +
     `<g class="mglint"><rect x="60" y="30" width="7" height="30" fill="#fff" transform="skewX(-18)"/></g></g>` +
