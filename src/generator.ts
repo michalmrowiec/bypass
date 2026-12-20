@@ -37,6 +37,7 @@ export interface Puzzle {
   half?: number; // port boards: two n×n matrices side by side, `half` (= n) columns each
   ports?: [[number, number], [number, number]][]; // port pairs, first in the left matrix, partner in the right one
   mask?: string[]; // a shaped board: '#' cells are not there at all, unlike ICE ## cells
+  holes?: string[]; // 'r,c' of the mask's cells that only lack a code (a short deck), not part of the room's shape
   alt?: Record<string, string>; // Dual cells: 'r,c' -> a second code a pick may take instead
   tok?: Record<string, number>; // run boards: 'r,c' -> the deck token on that cell
 }
@@ -168,6 +169,7 @@ export function generate(seed: number, { n: N, lens, links: linkOpts, slack, cod
       shape = filled;
     }
     const p: Puzzle = { grid, targets, l: planted + slack, path, ...board, ...(shape && { mask: shape }) };
+    if (shape && shape !== mask) p.holes = shape.flatMap((row, y) => [...row].flatMap((v, x) => (v === '#' && mask?.[y]?.[x] !== '#' ? [y + ',' + x] : [])));
     if (dual) p.alt = dualCells(p, 1 + Math.floor(r() * dual), codes, r);
     return p;
   }

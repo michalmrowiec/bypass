@@ -55,6 +55,22 @@ describe('generator with a bag of codes', () => {
     expect(p.mask!.join('').split('#').length - 1).toBe(49 - 7 - 40);
   });
 
+  it('a short deck in a shaped room: missing codes are bare slots, the shape is one framed wall', () => {
+    const size = sectionMatrix(1, [], 4, true); // Loopline Circle Line, a 6×6 ring of 32 cells
+    const look = (n: number) => {
+      const s = deckRun(1, 4);
+      const puzzle = generate(3, { ...size, bag: bagOf(4, 45).filter((_, i) => i % 9 < n / 5) });
+      const b = { ...dealBoard(1, s), puzzle } as Board;
+      return puzzle.grid.flatMap((row, r) => row.map((_, c) => cellView(b, r, c).cls));
+    };
+    const count = (v: string[][], k: string) => v.filter((cls) => cls.includes(k)).length;
+    const full = look(45), short = look(25);
+    expect([count(full, 'void'), count(full, 'bare')]).toEqual([4, 0]);
+    expect([count(short, 'void'), count(short, 'bare')]).toEqual([4, 7]);
+    expect(short[2 * 6 + 2]).toEqual(expect.arrayContaining(['void', 'wt', 'wl']));
+    expect(short[2 * 6 + 2]).not.toContain('wr');
+  });
+
   it('a lopsided bag still deals', () => {
     const bag = [...Array(50).fill('C9'), '4B', '7F'];
     expect(generate(1, { ...kest, bag }).targets.length).toBe(kest.lens.length);

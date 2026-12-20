@@ -95,7 +95,17 @@ export function cellView(b: Board, r: number, c: number): CellView {
   let burnLeft: number | undefined;
   if (hidden) cls.push('enc');
   if (code === WILD) cls.push('wild');
-  if (code === BLOCK) cls.push(b.puzzle.mask?.[r]?.[c] === '#' ? 'void' : 'ice');
+  const { mask, holes } = b.puzzle, bare = !!holes?.includes(r + ',' + c);
+  const wall = (y: number, x: number) => mask?.[y]?.[x] === '#' && !holes?.includes(y + ',' + x);
+  if (bare) cls.push('bare');
+  else if (wall(r, c)) {
+    // w*: the sides where the wall ends, so one frame runs around the whole area.
+    cls.push('void');
+    if (!wall(r - 1, c)) cls.push('wt');
+    if (!wall(r, c + 1)) cls.push('wr');
+    if (!wall(r + 1, c)) cls.push('wb');
+    if (!wall(r, c - 1)) cls.push('wl');
+  } else if (code === BLOCK) cls.push('ice');
   if (b.m.nodes?.some((q) => same(q, r, c))) tags.push('node');
   if (b.m.cash?.some((q) => same(q, r, c))) tags.push('cash');
   if (same(b.m.trap, r, c)) { cls.push('trap'); tags.push('trap'); }
@@ -119,7 +129,7 @@ export function cellView(b: Board, r: number, c: number): CellView {
   }
   // Ping: a solution's first cell, until the first pick.
   if (b.ctx.items.includes('ping') && !b.run.path.length && !b.over && same(path?.[0], r, c)) cls.push('ping');
-  if (!b.over && (inLane(b.run, r, c, b.puzzle) || doorEdge(b, r, c))) cls.push('lane');
+  if (!b.over && !bare && (inLane(b.run, r, c, b.puzzle) || doorEdge(b, r, c))) cls.push('lane');
   if (partner(b.puzzle, r, c)) cls.push('port');
   if (isUsed(b, r, c)) cls.push('used');
   else if (burning(b.run, r, c)) { cls.push('burn'); burnLeft = b.run.burnt!.get(r + ',' + c)! - b.run.path.length; }

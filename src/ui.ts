@@ -330,7 +330,7 @@ function render() {
     b.id = 'c' + r + c;
     const v = cellView(bd, r, c);
     if (v.alt) { b.innerHTML = "<span class='dh'>" + v.code + "</span><span class='dh dalt'>" + v.alt + "</span><i class='dsplit'></i>"; trackHalf(b); }
-    else b.textContent = v.hidden ? '??' : v.code;
+    else b.textContent = v.hidden ? '??' : v.cls.includes('bare') ? '--' : v.code;
     b.classList.add(...v.cls);
     if (moved && v.cls.includes('belt')) b.classList.add('shift');
     for (const t of v.tags) b.insertAdjacentHTML('beforeend', TAG[t]);
@@ -2161,7 +2161,7 @@ function applyCross() {
   // A plain pick here: the lane you would move into lights up (through the partner on a port).
   const pb = planning ? planBoard().board : B();
   const next = cursor && !armed && !S.over && !S.dealing && !offer.length && (planning ? planOk : canPick)(pb, cursor[0], cursor[1]) ? nextLane(pb.run, cursor[0], cursor[1], S.puzzle) : undefined;
-  document.querySelectorAll<HTMLElement>('#grid .cell').forEach((el) => {
+  document.querySelectorAll<HTMLElement>('#grid .cell:not(.void,.bare)').forEach((el) => {
     const r = +el.id[1], c = +el.id[2];
     const x = !!cursor && (r === cursor[0] || c === cursor[1]);
     el.style.setProperty('--d', x ? (Math.abs(r - cursor![0]) + Math.abs(c - cursor![1])) * 3 + 'ms' : '0ms');
@@ -2243,7 +2243,7 @@ function pour(done?: () => void) {
   S.dealing = true;
   render();
   const n = S.puzzle.grid.length;
-  document.querySelectorAll<HTMLElement>('#grid .cell').forEach((el) =>
+  document.querySelectorAll<HTMLElement>('#grid .cell:not(.void,.bare)').forEach((el) =>
     scramble(el, el.textContent ?? '', 1 + +el.id[1] * ROW_FRAMES, 1, FRAME_MS));
   const token = ++pourToken;
   const ms = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : (1 + (n - 1) * ROW_FRAMES + 3) * FRAME_MS + 40;
