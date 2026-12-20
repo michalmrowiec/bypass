@@ -40,7 +40,7 @@ Każda firma ma własne kody, logo, etykiety wierszy i kolumn oraz motyw w tle.
 | **Argus Telecom** (telekom) | 4–5 krótkich targetów (2–3 kody): Call Center 6×6·2·90 (para portów w jednej matrycy) · **Switching 5×5⇄5×5·2·115 (porty)** · Backbone 6×6·3·300 · SOC 6×6·3·380. **Throttle w każdym pokoju**, Conveyor w Backbone i SOC | poprzednie bez Throttle | + Conveyor |
 | **Loopline Metro** (metro) | 2 długie targety (4–5 kodów): Platform 8×4·1·80 · Circle Line 6×6·2·170 (para portów) · Tunnels L·2·220 (para portów) · Interchange 8×4·2·300 (2 pary portów) · SOC 8×4·2·420 (2 komórki Dual) | pula Ashgrove | pula Argusa + Throttle |
 
-**Nowe rodzaje plansz wchodzą stopniowo:** najpierw jeden pokój w firmie, w następnej kilka, a dany rodzaj może dominować w jakiejś firmie. Porty: 1 pokój w Ashgrove, 2 w Argusie, 3 w Loopline. Ostatnia karta w karuzeli przed Lab to zapowiedź **Polaris Air Control** („coming soon”). Firma testowa **Lab** (tylko dev server): pokój **Dual** i plansze z portami. **Dual cell** (`Size.dual`, `Puzzle.alt`): 1–N losowych komórek ma drugi kod (cienka szara przekątna; połówka pod kursorem miętowa, druga przygaszona); myszką klikasz połówkę, dotykiem i klawiaturą wybierasz z małego menu. Solver sprawdza oba kody; na ## i ** drugi kod znika. W grze: SOC Loopline. Lab ma też: 3 pary portów, **parę portów w jednej matrycy** (`Size.solo`), plansze 4×4 i 7×7 oraz **kształty** (`Size.mask`, `#` = brak komórki: L i krzyż; puste pola są niewidoczne, `Puzzle.mask`; pola `##` z ICE na takich planszach są widoczne normalnie). Pary portów nazywają się losowo z puli prawdziwych portów (`PORT_NAMES` w `ui.ts`, seed z położenia portów).
+**Nowe rodzaje plansz wchodzą stopniowo:** najpierw jeden pokój w firmie, w następnej kilka, a dany rodzaj może dominować w jakiejś firmie. Porty i Dual są tylko z talii (bileciki), pokoje różnią się kształtem. Ostatnia karta w karuzeli przed Lab to zapowiedź **Polaris Air Control** („coming soon”). Firma testowa **Lab** (tylko dev server): pokój **Dual** i plansze z portami. **Dual cell** (`Size.dual`, `Puzzle.alt`): 1–N losowych komórek ma drugi kod (cienka szara przekątna; połówka pod kursorem miętowa, druga przygaszona); myszką klikasz połówkę, dotykiem i klawiaturą wybierasz z małego menu. Solver sprawdza oba kody; na ## i ** drugi kod znika. Lab ma też: 3 pary portów, **parę portów w jednej matrycy** (`Size.solo`), plansze 4×4 i 7×7 oraz **kształty** (`Size.mask`, `#` = brak komórki: L i krzyż; puste pola są niewidoczne, `Puzzle.mask`; pola `##` z ICE na takich planszach są widoczne normalnie). Pary portów nazywają się losowo z puli prawdziwych portów (`PORT_NAMES` w `ui.ts`, seed z położenia portów).
 
 Każda firma ma ICE poprzedniej i dokłada własne. ICE może też być stałe dla firmy (`always`, w każdym pokoju) albo przypisane do pokoju (`Section.ice`).
 
@@ -96,7 +96,7 @@ Wszystkie ICE mogą się sumować. Timeout odrzuciliśmy, bo czas zostaje dla Ho
 Pełne opisy są w `DAEMONS` w `src/roguelike.ts`.
 
 ## 7. Itemy (hardware w racku)
-- **Rack:** 4 sloty, dokup do 9 ($3, $6, $8, $10, $12). Sprzedaż za połowę ceny.
+- **Rack:** 4 sloty, dokup do 9 ($2, $5, $7, $9, $11). Sprzedaż za połowę ceny.
 - Upgrade v1.0 → v2.0 pojawia się tylko, gdy masz v1.0, i nie zajmuje nowego slotu (chyba że v2 jest większy: Bridge v2 ma 2U).
 - **Moduły 2U** (UPS, Compiler, Overclock, Bridge v2) zajmują 2 sloty racka i mają podwójną wysokość; kupno wymaga 2 wolnych slotów.
 - Każdy item ma własną ilustrację SVG z animacją na hover (`src/gear.ts`).
@@ -143,7 +143,7 @@ Pełne opisy są w `DAEMONS` w `src/roguelike.ts`.
 **W skrypcie:** Bridge, Loopback, Mux, Wildcard v2 i Rewind użyte podczas pisania skryptu stają się jego krokami, a `./run` sam ich używa. Split i Bitshift działają od razu.
 
 ### Talia żetonów kodów (od 2026-12-17)
-- **Tryb Deck** (trzeci kafelek przy wyborze trybu, nazwa tymczasowa do czasu zbalansowania; potem ma być rdzeniem gry): Contract z talią, wspólne odblokowania i rekordy z Contract. **Rootkit** też ma talię. Zwykły Contract zostaje klasyczny (bez talii i bilecików).
+- Talia jest **w każdym runie**: Contract i Rootkit (od 2026-12-20; wcześniej osobny tryb Deck). Run Contract zapisany przed tą zmianą kończy się po staremu, bez talii.
 - Run ma **talię żetonów**: żeton = kod + ulepszenia. Start: po `⌈największa plansza firmy / 5⌉ + 2` każdego kodu (Kestrel 60, Meridian 75).
 - Każda matryca **losuje rękę** bez zwracania: tyle żetonów, ile plansza ma pól, i generator układa planszę z tych kodów (trasa i targety też). Gdy talia jest mniejsza od planszy, brakujące pola są **puste** (dziury poza trasą, nigdy cały rząd czy kolumna).
 - **Podłoga talii** `⌈0,8 × największa plansza⌉` (Kestrel 40, Meridian 52): niszczarka nie zejdzie niżej i zawsze zostają ≥2 różne kody.
@@ -154,12 +154,13 @@ Pełne opisy są w `DAEMONS` w `src/roguelike.ts`.
   - **Sleeper**: zbiera +2 danych za każdy pick w każdej matrycy; na trasie matrycy z wgraniem wypłaca całość (linia „deck” w rachunku) i zaczyna od 0. Pula widoczna w rogu pola („s+N”).
   - **Keepalive**: +0,2 boosta w każdej matrycy, w której kod leży na planszy i nie został wybrany (kopie się sumują, linia „deck”). Na polu podkreślenie w kolorze boosta.
 - Ulepszenia **łączą się** na jednym żetonie („pro” kody) i każde ma własne miejsce na polu: strzałki przy kodzie, „s+N” w lewym górnym rogu, skos Duala, ramka portu, podkreślenie. Clone kopiuje komplet.
-- **Pokoje trybu Deck nie mają własnych portów ani pól Dual** (te są tylko z żetonów) i różnią się kształtem: Archive = H, Call Center = podkowa, Switching = dwa przesunięte bloki, Circle Line = pierścień; Tunnels, Interchange i SOC Loopline zachowują kształt. Contract i Rootkit bez zmian; run Deck zaczęty wcześniej kończy na starych pokojach (`RunState.shaped`).
+- **Pokoje nie mają własnych portów ani pól Dual** (te są tylko z żetonów; wyjątek: testowy Lab), a wyróżnia je kształt: Archive = H (32 pola), Call Center = podkowa, Circle Line = pierścień, Tunnels = L, Platform, Interchange i SOC Loopline = długie 8×4. Switching to zwykłe 6×6. Runy zapisane wcześniej kończą na starych pokojach (`OLD_ROOMS`, `RunState.shaped`).
 - **Ściana a brak kodu:** wycięty obszar pokoju ma jedną cienką ramkę dookoła (wszystkie tryby, klasa `void`); pole, na które w talii zabrakło kodu, to slot z przerywaną ramką i `--` (klasa `bare`, `Puzzle.holes`).
 - **Bileciki** (jeden na sprzedaż w każdym sklepie, we własnym miejscu pod półką; wszystkie $1; schowek max 3, nie zajmują racka). Reroll półki losuje też inny bilecik, po zakupie miejsce jest puste do następnego sklepu. Szanse (`TICKET_ODDS`): Compress, Fork, Tunnel po ok. 10%, reszta po ok. 17%. Compress / Fork (Dual) / Tunnel (Port) / Sleeper / Keepalive: wybierasz pole z żetonem; Clone / Shred: klikasz slot bufora, a po matrycy z wgraniem kod z tego slotu dostaje kopię albo wypada z talii. Używane tylko przed pierwszym pickiem; rząd przycisków pod buforem, Esc rozbraja.
-- Plansza z talii jest trochę trudniejsza (trasa zużywa z ręki kody potrzebne do targetów: ok. 17% pól z najczęstszym potrzebnym kodem zamiast 20%), więc w trybie Deck slot racka kosztuje $1 mniej.
+- Plansza z talii jest trochę trudniejsza (trasa zużywa z ręki kody potrzebne do targetów: ok. 17% pól z najczęstszym potrzebnym kodem zamiast 20%), więc slot racka kosztuje $1 mniej (Contract i Rootkit).
 - Katalog ma zakładkę **deck**: liczba żetonów per kod, ulepszone żetony, podłoga, trzymane bileciki.
 - Stare zapisy Rootkita dostają świeżą talię (bieżąca matryca startuje od nowa); zapisy Contract zostają bez talii.
+- Rewers karty firmy pokazuje wielkość startowej talii (`deck: 60 codes, 12 of each`).
 
 ### Payloady i patch.zip
 Każda matryca z uploadem gra jeden payload, najwyższy pasujący z listy. Poziom 1 daje bazę danych, każdy następny dokłada tyle samo danych i mnożnik.
@@ -196,7 +197,7 @@ Każda matryca z uploadem gra jeden payload, najwyższy pasujący z listy. Pozio
 ## 9. Ekonomia
 - **Nadwyżka:** $1 za każde 20 danych ponad próg, maks. $2 na pokój.
 - **Inne źródła:** +$2 za pokój; +$2 za matrycę z wgranymi wszystkimi targetami; wcześniejsze wyjście z pokoju $1 za pominiętą matrycę, $3 jeśli w pokoju był full.
-- **Sloty racka:** $3, $6, $8, $10, $12, maks. 9.
+- **Sloty racka:** $2, $5, $7, $9, $11, maks. 9.
 - **Puste sloty bufora:** płacą tylko z Credit chip w trybie `idle`: $1 za każde 2, max $3 na macierz (także po Disconnect). Daemon Silent daje +$2 za Disconnect niezależnie od Credit chip.
 - **Koszty:** pierwszy reroll w wizycie darmowy, potem $1, $2, $3… (od nowa w następnym sklepie); półka ma 4 itemy. Itemy odrzucone rerollem mają ×0,25 szansy w tej samej wizycie (za każde pokazanie) i na pierwszej półce następnego sklepu (`SKIPPED_ODDS`); ulepszenie posiadanego itemu ma ×1,5. Kłódka na 1 itemie trzyma go do następnego sklepu. Nowe paczki pomijają daemony z poprzedniej oferty.
 

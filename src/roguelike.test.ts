@@ -721,7 +721,7 @@ describe('economy', () => {
     const s = { ...newRunState(1), credits: 50, items: ['buffer1', 'shortkey', 'bridge', 'thumb'] as ItemId[], shelf: ['datanode', 'buffer2'] as ItemId[] };
     expect(buy(s, 'datanode')).toBe(false);
     expect(buy(s, 'buffer2')).toBe(true);
-    expect([slotCost(s), buySlot(s), s.rack, slotCost(s)]).toEqual([3, true, RACK_BASE + 1, 6]);
+    expect([slotCost(s), buySlot(s), s.rack, slotCost(s)]).toEqual([2, true, RACK_BASE + 1, 5]);
     expect(buy(s, 'datanode')).toBe(true);
     const before = s.credits;
     expect(sell(s, 'buffer2')).toBe(true);
@@ -1072,7 +1072,7 @@ describe('port moves', () => {
 
 describe('port rooms', () => {
   it('Dead cells never land on a port', () => {
-    const co = COMPANIES.findIndex((c) => c.id === 'ashgrove'), room = COMPANIES[co].sections.findIndex((x) => x.size.ports);
+    const co = COMPANIES.findIndex((c) => c.dev), room = COMPANIES[co].sections.findIndex((x) => x.size.ports);
     for (let seed = 1; seed <= 40; seed++) {
       const s = newRunState(seed, co);
       Object.assign(s, { section: room, patches: [{ ice: 'deadcells', room, loop: 0 }] });
@@ -1210,7 +1210,7 @@ describe('entries', () => {
 
   it('Night shift shops at normal prices', () => {
     const s = { ...newRunState(1, co('meridian'), 'nightshift'), credits: 10, shelf: ['thumb'] as ItemId[] };
-    expect(slotCost(s)).toBe(3);
+    expect(slotCost(s)).toBe(2);
     expect(buy(s, 'thumb')).toBe(true);
     expect(s.credits).toBe(8);
   });

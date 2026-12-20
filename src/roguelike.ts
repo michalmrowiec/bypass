@@ -121,7 +121,7 @@ export const COMPANIES: Company[] = [{
     { name: 'Mailroom', quota: 45, matrices: 1, size: { n: 5, lens: [2, 3, 3], links: [1], slack: 0 }, brief: 'Scanners that email every document to a shared inbox.' },
     { name: 'Paralegals', quota: 55, matrices: 1, size: { n: 5, lens: [2, 3, 3], links: [1], slack: 0 }, brief: 'Case files on network drives, passwords taped under keyboards.' },
     { name: 'Partners', quota: 155, matrices: 2, size: { n: 5, lens: [3, 3, 3], links: [1, 2], slack: 0 }, brief: 'Corner offices, laptops that never leave, phones that never lock.' },
-    { name: 'Archive', quota: 180, matrices: 2, size: { n: 5, lens: [2, 3, 4], links: [1, 2], slack: 0, ports: 2 }, brief: 'Thirty years of settlements on paper and their digital twin, synced through two gateways.' },
+    { name: 'Archive', quota: 180, matrices: 2, size: { n: 6, lens: [2, 3, 4], links: [1, 2], slack: 0, mask: ['..##..', '......', '......', '......', '......', '..##..'] }, brief: 'Thirty years of settlements on paper and their digital twin: two stacks, one corridor between them.' },
     { name: 'SOC', quota: 240, matrices: 2, size: { n: 5, lens: [3, 3, 4], links: [2], slack: 0 }, brief: 'An outsourced SOC on a retainer. Small screens, sharp eyes.' },
   ],
   ice: ['firewall', 'throttle', 'blackout', 'encryption', 'honeypot', 'deadcells'],
@@ -141,8 +141,8 @@ export const COMPANIES: Company[] = [{
   // Many matrices of many short targets, always throttled: links and buffer win here, empty-slot builds starve.
   always: ['throttle'],
   sections: [
-    { name: 'Call Center', quota: 90, matrices: 2, size: { n: 6, lens: [2, 2, 3, 3], links: [1], slack: 0, ports: 1, solo: true }, brief: 'Headsets, ticket queues and a shared login; one call forwarding loop jumps across the board.' },
-    { name: 'Switching', quota: 115, matrices: 2, size: { n: 5, lens: [2, 2, 3, 3], links: [1, 2], slack: 0, ports: 2 }, brief: 'Two switch racks that route every call in the region, patched into each other by hand.' },
+    { name: 'Call Center', quota: 90, matrices: 2, size: { n: 6, lens: [2, 2, 3, 3], links: [1], slack: 0, mask: ['..##..', '..##..', '..##..', '......', '......', '......'] }, brief: 'Headsets, ticket queues and a shared login, on a floor built like a horseshoe.' },
+    { name: 'Switching', quota: 115, matrices: 2, size: { n: 6, lens: [2, 2, 3, 3], links: [1, 2], slack: 0 }, brief: 'Switch racks that route every call in the region, patched by hand.' },
     { name: 'Backbone', quota: 300, matrices: 3, size: { n: 6, lens: [2, 3, 3, 3], links: [1, 2], slack: 0 }, brief: 'Fibre trunks with packets queued on a belt. Watch the row that moves.', ice: ['conveyor'] },
     { name: 'SOC', quota: 380, matrices: 3, size: { n: 6, lens: [2, 3, 3, 3, 3], links: [2, 3], slack: 0 }, brief: 'A network operations floor that never sleeps, and a belt that never stops.', ice: ['conveyor'] },
   ],
@@ -164,10 +164,10 @@ export const COMPANIES: Company[] = [{
   // port pairs inside one matrix, one L; Dual cells only in the SOC (no ports there, so every boss ICE fits).
   sections: [
     { name: 'Platform', quota: 80, matrices: 1, size: { n: 8, lens: [3, 5], links: [1], slack: 0, mask: LONG }, brief: 'One long platform, eight cars, a departure board nobody reads.' },
-    { name: 'Circle Line', quota: 170, matrices: 2, size: { n: 6, lens: [4, 5], links: [1], slack: 0, ports: 1, solo: true }, brief: 'The loop line: one port pair jumps across the same board.' },
-    { name: 'Tunnels', quota: 220, matrices: 2, size: { n: 6, lens: [4, 5], links: [1], slack: 0, ports: 1, solo: true, mask: ['......', '......', '......', '...###', '...###', '...###'] }, brief: 'Service tunnels behind the platforms: half the map is solid rock, one shaft cuts through it.' },
-    { name: 'Interchange', quota: 300, matrices: 2, size: { n: 8, lens: [4, 5], links: [1], slack: 0, ports: 2, solo: true, mask: LONG }, brief: 'A long line with two transfer corridors that jump along it.' },
-    { name: 'SOC', quota: 420, matrices: 2, size: { n: 8, lens: [4, 5], links: [1], slack: 0, dual: 2, mask: LONG }, brief: 'Line control: two long trains on one long board, and a display that shows two codes on some stations.' },
+    { name: 'Circle Line', quota: 170, matrices: 2, size: { n: 6, lens: [4, 5], links: [1], slack: 0, mask: ['......', '......', '..##..', '..##..', '......', '......'] }, brief: 'The loop line: every track runs around the depot in the middle.' },
+    { name: 'Tunnels', quota: 220, matrices: 2, size: { n: 6, lens: [4, 5], links: [1], slack: 0, mask: ['......', '......', '......', '...###', '...###', '...###'] }, brief: 'Service tunnels behind the platforms: half the map is solid rock.' },
+    { name: 'Interchange', quota: 300, matrices: 2, size: { n: 8, lens: [4, 5], links: [1], slack: 0, mask: LONG }, brief: 'A long line where everyone changes trains, and nobody finds the exit.' },
+    { name: 'SOC', quota: 420, matrices: 2, size: { n: 8, lens: [4, 5], links: [1], slack: 0, mask: LONG }, brief: 'Line control: two long trains on one long board.' },
   ],
   ice: ['firewall', 'throttle', 'blackout', 'encryption', 'honeypot', 'deadcells'],
   patches: ['firewall', 'throttle', 'blackout', 'corruption', 'encryption', 'honeypot', 'deadcells', 'conveyor'],
@@ -183,23 +183,23 @@ export const companyOpen = (breached: string[], i: number) => i === 0 || !!COMPA
 // Entries open: the default plus one per counted win (see winUnlocks in ui.ts). Records of the default entry keep the company's own key.
 export const entriesOpen = (wins: number) => Math.min(3, 1 + wins);
 export const entryKey = (co: Company, entryId: string) => (entryId === co.entries[0].id ? co.id : co.id + '/' + entryId);
-// Deck mode: ports and Dual cells come only from the player's tokens, so these rooms stand out by their shape alone.
-const DECK_ROOMS: Record<string, { brief: string; mask?: string[] }> = {
-  'ashgrove/Archive': { brief: 'Thirty years of settlements on paper and their digital twin: two stacks, one corridor between them.', mask: ['..##..', '..##..', '......', '......', '..##..', '..##..'] },
-  'argus/Call Center': { brief: 'Headsets, ticket queues and a shared login, on a floor built like a horseshoe.', mask: ['..##..', '..##..', '..##..', '......', '......', '......'] },
-  'argus/Switching': { brief: 'Two switch racks that route every call in the region, set one step apart and patched where they meet.', mask: ['....##', '....##', '......', '......', '##....', '##....'] },
-  'loopline/Circle Line': { brief: 'The loop line: every track runs around the depot in the middle.', mask: ['......', '......', '..##..', '..##..', '......', '......'] },
-  'loopline/Tunnels': { brief: 'Service tunnels behind the platforms: half the map is solid rock.' },
-  'loopline/Interchange': { brief: 'A long line where everyone changes trains, and nobody finds the exit.' },
-  'loopline/SOC': { brief: 'Line control: two long trains on one long board.' },
+// shortcut: rooms as they were before the deck joined every run (own ports and Dual cells); runs saved then finish on them. Drop once no such save is left.
+const OLD_ROOMS: Record<string, { brief: string; size: Partial<Size> }> = {
+  'ashgrove/Archive': { brief: 'Thirty years of settlements on paper and their digital twin, synced through two gateways.', size: { n: 5, ports: 2, mask: undefined } },
+  'argus/Call Center': { brief: 'Headsets, ticket queues and a shared login; one call forwarding loop jumps across the board.', size: { ports: 1, solo: true, mask: undefined } },
+  'argus/Switching': { brief: 'Two switch racks that route every call in the region, patched into each other by hand.', size: { n: 5, ports: 2 } },
+  'loopline/Circle Line': { brief: 'The loop line: one port pair jumps across the same board.', size: { ports: 1, solo: true, mask: undefined } },
+  'loopline/Tunnels': { brief: 'Service tunnels behind the platforms: half the map is solid rock, one shaft cuts through it.', size: { ports: 1, solo: true } },
+  'loopline/Interchange': { brief: 'A long line with two transfer corridors that jump along it.', size: { ports: 2, solo: true } },
+  'loopline/SOC': { brief: 'Line control: two long trains on one long board, and a display that shows two codes on some stations.', size: { dual: 2 } },
 };
-const SHAPED = COMPANIES.map((co) => co.sections.map((x): Section => {
-  const d = DECK_ROOMS[co.id + '/' + x.name];
-  return d ? { ...x, brief: d.brief, size: { ...x.size, ports: undefined, solo: undefined, dual: undefined, ...(d.mask && { n: d.mask.length, mask: d.mask }) } } : x;
+const OLD = COMPANIES.map((co) => co.sections.map((x): Section => {
+  const o = OLD_ROOMS[co.id + '/' + x.name];
+  return o ? { ...x, brief: o.brief, size: { ...x.size, ...o.size } } : x;
 }));
-export const roomsOf = (company: number, shaped?: boolean) => (shaped ? SHAPED[company] : COMPANIES[company].sections);
-export const sections = (s: { company: number; shaped?: boolean }) => roomsOf(s.company, s.shaped);
-export const deckCo = (s: { company: number; shaped?: boolean }) => ({ codes: COMPANIES[s.company].codes, sections: sections(s) });
+export const roomsOf = (company: number, shaped = true) => (shaped ? COMPANIES[company].sections : OLD[company]);
+export const sections = (s: { company: number; shaped?: true | 2 }) => roomsOf(s.company, !!s.shaped);
+export const deckCo = (s: { company: number; shaped?: true | 2 }) => ({ codes: COMPANIES[s.company].codes, sections: sections(s) });
 // An unknown or missing id (saves from before entries) plays the default entry.
 export const entryOf = (s: { company: number; entry?: string }): Entry => {
   const all = COMPANIES[s.company].entries;
@@ -295,7 +295,7 @@ export const EXIT_FULL_CREDIT = 3; // same, once a matrix in the room uploaded e
 export const exitCredit = (s: RunState) => (s.roomFull ? EXIT_FULL_CREDIT : EXIT_CREDIT);
 
 // Run buffers have no spare slots of their own; shop items add buffer, links and shorter targets.
-export function sectionMatrix(section: number, items: ItemId[] = [], company = 0, shaped?: boolean): Size {
+export function sectionMatrix(section: number, items: ItemId[] = [], company = 0, shaped = true): Size {
   const size = roomsOf(company, shaped)[section].size;
   const has = (id: ItemId) => items.includes(id);
   const lens = [...size.lens];
@@ -309,9 +309,9 @@ export function sectionMatrix(section: number, items: ItemId[] = [], company = 0
 export interface RunState {
   seed: number;
   mode?: 'rootkit'; // missing = Contract
-  deck?: Token[]; // the run's code tokens: Deck mode and Rootkit; a Contract run has none and deals the classic way
+  deck?: Token[]; // the run's code tokens; missing = a Contract run from before the deck, which deals the classic way
   tickets?: TicketId[];
-  shaped?: boolean; // Deck mode rooms without ports and Dual cells; missing on a Deck run from before them, which keeps its rooms
+  shaped?: true | 2; // 2 = today's rooms, true = an older Archive and Switching (withDeck moves it on), missing = OLD_ROOMS
   endless?: boolean; // won, and goes on past the last iteration until a room fails
   service?: Service; // Rootkit: the program on the server
   svcKept?: Kept; // Rootkit: its safes, until the room ends
@@ -379,13 +379,12 @@ export const dmnFile = (id: DaemonId) => DAEMONS[id].family.toLowerCase() + '/' 
 export const verOf = (id: ItemId) => ITEMS[id].ver === '1.0' && !(Object.values(ITEMS) as Item[]).some((x) => x.needs === id) ? '' : ITEMS[id].ver;
 const itemName = (id: ItemId) => ITEMS[id].name + (verOf(id) && ' v' + verOf(id));
 
-// deck: the run deals from a code deck and sells tickets (the Deck mode; Rootkit always has one).
-export function newRunState(seed: number, company = 0, entry?: string, mode?: 'rootkit', deck = !!mode): RunState {
+export function newRunState(seed: number, company = 0, entry?: string, mode?: 'rootkit'): RunState {
   const { ice, sections: rooms } = COMPANIES[company];
   const e = entryOf({ company, entry }), items: ItemId[] = [...(mode ? ['server1' as const] : []), ...(e.startItems ?? [])];
   return {
     seed, company, entry: e.id, items, restarts: restartsFor({ items }), payLevels: { ...e.payLevels }, loop: 0, patches: [], matrix: 0, section: 0, data: 0, scores: rooms.map(() => []), credits: 0, earned: [], daemons: [], stacks: {}, rack: rackBase({ mode }), shelf: [], rerolls: 0, bonusHits: [],
-    ...(deck && { deck: newDeck(deckCo({ company, shaped: !mode })), tickets: [], ...(!mode && { shaped: true }) }),
+    deck: newDeck(deckCo({ company, shaped: 2 })), tickets: [], shaped: 2,
     ice: ice[Math.floor(rng(hashStr(seed + '/ice'))() * ice.length)],
     ...(mode && { mode, service: { stacks: [], links: [] } }),
   };
@@ -1264,8 +1263,8 @@ export const serverCap = (items: ItemId[]) => [40, 60, 100][serverVer(items) - 1
 // Every Rootkit shop sells the next server version, off the shelf.
 export const nextServer = (s: RunState): ItemId | undefined => (s.mode && ([undefined, 'server2', 'server3', undefined] as const)[serverVer(s.items)]);
 // The first extra slot is cheaper: $3, then $6, $8, $10, $12.
-// Deck mode: rack slots $1 cheaper, since a deck board is a bit harder and tickets also want money.
-export const slotCost = (s: RunState) => { const bought = s.rack - rackBase(s); return (bought ? 4 + 2 * bought : 3) - (s.deck && !s.mode ? 1 : 0); };
+// With a deck rack slots are $1 cheaper: a deck board is a bit harder and tickets also want money.
+export const slotCost = (s: RunState) => { const bought = s.rack - rackBase(s); return (bought ? 4 + 2 * bought : 3) - (s.deck ? 1 : 0); };
 // The Co-processor module adds one daemon slot.
 export const daemonSlots = (s: RunState) => DAEMON_SLOTS + (s.items.includes('socket') ? 1 : 0);
 export const unitsOf = (id: ItemId) => item(id).u ?? 1;
@@ -1543,7 +1542,7 @@ const startsWell = (p: Puzzle, c: number, burn?: number) => {
 // The run's matrix for a seed: the room's size with the items, plus the room's ICE rules.
 export function dealRunMatrix(seed: number, s: RunState): Puzzle {
   const rules = roomIce(s);
-  let size = sectionMatrix(s.section, s.items, s.company, s.shaped);
+  let size = sectionMatrix(s.section, s.items, s.company, !!s.shaped);
   // Later iterations: the longest target gets one code more (the buffer follows).
   if (s.loop) { const lens = [...size.lens]; lens[lens.indexOf(Math.max(...lens))]++; size = { ...size, lens }; }
   if (rules.includes('throttle')) size = { ...size, slack: size.slack - 1 };
@@ -1573,8 +1572,13 @@ export function dealRunMatrix(seed: number, s: RunState): Puzzle {
   return p;
 }
 
-// A Rootkit save from before the deck gets a fresh one (its current matrix then restarts, since the deal changes).
+// Brings an older save up to date; true = its current matrix deals differently now and restarts.
+// A Rootkit run from before the deck gets a fresh one. A Deck run moves to today's Archive and Switching.
 export function withDeck(s: RunState): boolean {
+  if (s.shaped === true) {
+    s.shaped = 2;
+    return ['Archive', 'Switching'].includes(sections(s)[s.section].name);
+  }
   if (s.deck || s.mode !== 'rootkit') return false;
   s.deck = newDeck(deckCo(s));
   s.tickets = [];

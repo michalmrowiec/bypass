@@ -3,12 +3,13 @@ import { describe, expect, it } from 'vitest';
 import { deckFloor, drawHand, drawTicket, newDeck, settleSlots, TICKET_ODDS, useTicket, type TicketId } from './deck';
 import { BLOCK, generate, hashStr } from './generator';
 import { contains, newRun } from './game';
-import { buy, COMPANIES, deckCo, planBuf, sections, forSale, slotCost, newRunState as contractRun, dealRunMatrix, finishMatrix, newRunState, scoreMatrix, stockShop, sectionMatrix, withDeck, type MatrixCtx, type RunState } from './roguelike';
+import { buy, COMPANIES, deckCo, planBuf, sections, forSale, slotCost, dealRunMatrix, finishMatrix, newRunState, scoreMatrix, stockShop, sectionMatrix, withDeck, type MatrixCtx, type RunState } from './roguelike';
 import { applyPick, cellView, dealBoard, type Board } from './matrix';
 import { canComplete } from './solver';
 
-// A Deck-mode run (Contract dealt from a deck).
-const deckRun = (seed: number, co = 0) => contractRun(seed, co, undefined, undefined, true);
+const deckRun = (seed: number, co = 0) => newRunState(seed, co);
+// A Contract run saved before the deck joined every run.
+const oldRun = (seed: number, co = 0): RunState => ({ ...newRunState(seed, co), deck: undefined, tickets: undefined, shaped: undefined });
 
 describe('deck model', () => {
   it('starts with ⌈max board / 5⌉ + 2 of each code', () => {
@@ -125,15 +126,25 @@ describe('run deals from the deck', () => {
     expect(canComplete(newRun(), b.puzzle)).toBe(true);
   });
 
-  it('Deck mode rooms have no ports or Dual cells of their own; Contract, Rootkit and older Deck runs keep theirs', () => {
+  it('rooms have no ports or Dual cells of their own; runs from before the deck keep the old rooms', () => {
     COMPANIES.forEach((co, ci) => {
       if (co.dev) return;
-      sections(deckRun(1, ci)).forEach((x, i) => {
+      for (const s of [deckRun(1, ci), newRunState(1, ci, undefined, 'rootkit')]) expect(sections(s)).toBe(co.sections);
+      co.sections.forEach((x, i) => {
         expect([x.size.ports, x.size.dual]).toEqual([undefined, undefined]);
         for (const sd of [1, 2, 3]) { const p = dealRunMatrix(sd, { ...deckRun(sd, ci), section: i }); expect([p.ports, p.alt, p.targets.every((g) => contains(planBuf(p), g))]).toEqual([undefined, undefined, true]); }
       });
-      for (const s of [contractRun(1, ci), contractRun(1, ci, undefined, 'rootkit'), { ...deckRun(1, ci), shaped: undefined }]) expect(sections(s)).toBe(co.sections);
     });
+    const old = (id: string) => sections(oldRun(1, COMPANIES.findIndex((c) => c.id === id))).map((x) => [x.name, x.size.n, x.size.ports, x.size.dual, !!x.size.mask]);
+    expect(old('ashgrove')[4]).toEqual(['Archive', 5, 2, undefined, false]);
+    expect(old('argus').slice(0, 2)).toEqual([['Call Center', 6, 1, undefined, false], ['Switching', 5, 2, undefined, false]]);
+    expect(old('loopline').map((x) => [x[2], x[3]])).toEqual([[undefined, undefined], [1, undefined], [1, undefined], [2, undefined], [undefined, 2]]);
+  });
+
+  it('a Deck run from before today restarts its matrix only in the two rooms that changed', () => {
+    const at = (section: number): RunState => ({ ...deckRun(1, COMPANIES.findIndex((c) => c.id === 'argus')), section, shaped: true }), sw = at(1), soc = at(3), deck = sw.deck;
+    expect([withDeck(sw), sw.shaped, sw.deck === deck, withDeck(sw)]).toEqual([true, 2, true, false]);
+    expect([withDeck(soc), soc.shaped]).toEqual([false, 2]);
   });
 
   it('a port token is an ordinary token where ports cannot go', () => {
@@ -153,17 +164,16 @@ describe('run deals from the deck', () => {
     }));
   });
 
-  it('a Contract run stays classic: no deck, no tickets on sale, rack slots at full price', () => {
-    const c = contractRun(1), d = deckRun(1);
-    expect([c.deck, c.tickets, forSale(c).some((id) => id.startsWith('t_'))]).toEqual([undefined, undefined, false]);
+  it('every new run has a deck; a Contract run from before it stays classic: no tickets, rack slots at full price', () => {
+    const c = oldRun(1), d = deckRun(1);
     expect(forSale(d)).toEqual(forSale(c)); // tickets have their own place, never the shelf
-    expect([slotCost(c), slotCost(d), slotCost(contractRun(1, 0, undefined, 'rootkit'))]).toEqual([3, 2, 3]);
-    expect(dealRunMatrix(7, c).tok).toBeUndefined();
+    expect([slotCost(c), slotCost(d), slotCost(newRunState(1, 0, undefined, 'rootkit'))]).toEqual([3, 2, 2]);
+    expect([dealRunMatrix(7, c).tok, !!dealRunMatrix(7, d).tok]).toEqual([undefined, true]);
   });
 
   it('an old Rootkit save gets a fresh deck and says so; a Contract save and a new one are left alone', () => {
-    const old = { ...contractRun(5, 0, undefined, 'rootkit') } as RunState;
-    expect(withDeck(contractRun(5))).toBe(false);
+    const old = { ...newRunState(5, 0, undefined, 'rootkit'), shaped: undefined } as RunState;
+    expect([withDeck(deckRun(5)), withDeck(oldRun(5))]).toEqual([false, false]);
     delete old.deck; delete (old as Partial<RunState>).tickets;
     expect([withDeck(old), old.deck!.length, old.tickets]).toEqual([true, 60, []]);
     expect(withDeck(old)).toBe(false);
@@ -229,8 +239,8 @@ describe('tickets', () => {
     expect([take('t_dual'), s.credits, s.ticket]).toEqual([false, 17, 't_dual']);
   });
 
-  it('a Deck shop sells one ticket next to the shelf; a reroll brings another kind, none once it is sold', () => {
-    const s = { ...deckRun(3), credits: 20 }, c = { ...contractRun(3), credits: 20 };
+  it('a shop sells one ticket next to the shelf; a reroll brings another kind, none once it is sold', () => {
+    const s = { ...deckRun(3), credits: 20 }, c = { ...oldRun(3), credits: 20 };
     stockShop(s); stockShop(c);
     expect([c.ticket, s.shelf.length, s.shelf.some((id) => id.startsWith('t_'))]).toEqual([undefined, c.shelf.length, false]);
     const first = s.ticket!;
