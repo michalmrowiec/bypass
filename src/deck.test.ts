@@ -274,7 +274,7 @@ describe('tickets', () => {
     expect(s.deck![i].alt).not.toBe(s.deck![i].code);
   });
 
-  it('a Tunnel ticket opens a port pair on this board: the chosen cell and a random partner', () => {
+  it('a Port ticket opens a port pair on this board: the chosen cell and a random partner', () => {
     for (let sd = 1; sd <= 8; sd++) {
       const { s, b } = setup(sd), cell = b.puzzle.path![1], before = b.puzzle.ports?.length ?? 0;
       s.tickets = ['t_port'];

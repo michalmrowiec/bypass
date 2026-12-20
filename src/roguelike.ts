@@ -1253,7 +1253,7 @@ export const ITEMS = {
   snapshot: { name: 'Snapshot', ver: '1.0', kind: 'VM image', price: 5, text: 'Once per room, after a matrix with every target uploaded, the next matrix can be the same board, with your script loaded' },
   t_zip: { name: 'Compress', ver: '1.0', kind: 'license key', price: 1, ticket: true, text: 'Before your first pick, choose a code: for the rest of the run, picking it does not use a buffer slot' },
   t_dual: { name: 'Fork', ver: '1.0', kind: 'license key', price: 1, ticket: true, text: 'Before your first pick, choose a code: for the rest of the run it also holds a second code' },
-  t_port: { name: 'Tunnel', ver: '1.0', kind: 'license key', price: 1, ticket: true, text: 'Before your first pick, choose a code: for the rest of the run it is one end of a port pair, starting now; the other end lands at random' },
+  t_port: { name: 'Port', ver: '1.0', kind: 'license key', price: 1, ticket: true, text: 'Before your first pick, choose a code: for the rest of the run it is one end of a port pair, starting now; the other end lands at random' },
   t_sleep: { name: 'Sleeper', ver: '1.0', kind: 'license key', price: 1, ticket: true, text: 'Before your first pick, choose a code: it gathers +2 data per pick in every matrix and pays it all when on your route' },
   t_keep: { name: 'Keepalive', ver: '1.0', kind: 'license key', price: 1, ticket: true, text: 'Before your first pick, choose a code: for the rest of the run it gives +0.2 boost in every matrix where it is on the board and you do not pick it' },
   t_clone: { name: 'Clone', ver: '1.0', kind: 'license key', price: 1, ticket: true, text: 'Before your first pick, choose a buffer slot: after an upload the code in it gets a copy in your deck' },

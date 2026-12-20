@@ -92,7 +92,7 @@ export function settleSlots(deck: Token[], slots: TicketSlot[], floor: number) {
   }
 }
 
-// A Tunnel ticket's pair on the current board: the chosen cell and a random partner (another row and column,
+// A Port ticket's pair on the current board: the chosen cell and a random partner (another row and column,
 // or the other matrix on a port board) that still leaves the board solvable. None found: the token waits for the next board.
 function openPort(b: Board, [r, c]: [number, number], rand: () => number) {
   const p = b.puzzle, ports = p.ports ?? [];

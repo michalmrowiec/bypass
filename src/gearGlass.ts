@@ -556,7 +556,7 @@ export function ticketFace(id: TicketId): string {
   return ({
     t_zip: () => w(75, 47, 14, '<tspan fill="var(--cyan)">&gt;</tspan>COMPRESS<tspan fill="var(--cyan)">&lt;</tspan>'),
     t_dual: () => '<path d="M90.5 22L59.5 62" stroke-linecap="round" stroke="var(--mint)" stroke-opacity=".75" stroke-width="1"/>' + w(57, 42, 21, 'FO') + w(94, 59, 21, 'RK', 'var(--mint)'),
-    t_port: () => port(32.5) + port(100.5) + [...'TUNNEL'].map((c, i) => w([41, 57.9, 69.3, 80.7, 92.1, 109][i], 46.5, 16, c)).join('') + '<path d="M41 58v4h68v-4" fill="none" stroke="#a9c4ff" stroke-width="1" stroke-dasharray="3 2"/>',
+    t_port: () => port(38.5) + port(94.5) + [...'PORT'].map((c, i) => w([47, 66.3, 83.7, 103][i], 48.8, 20, c)).join('') + '<path d="M47 58v4h56v-4" fill="none" stroke="#a9c4ff" stroke-width="1" stroke-dasharray="3 2"/>',
     t_sleep: () => w(75, 50, 17, 'SLEEPER') + w(40, 29, 9, 's+6', 'var(--data)'),
     t_keep: () => w(75, 46, 14, 'KEEPALIVE') + '<path d="M35 52h80" stroke="var(--boost)" stroke-width="2" stroke-linecap="round"/>',
     // the copy slides out from behind the name, which cuts it with a dark outline
