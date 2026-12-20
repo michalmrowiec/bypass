@@ -9,9 +9,9 @@ const rad = (id: string, [cx, cy, r]: number[], cs: string) =>
 const ecg = 'M4 60H34L40 50L48 74L56 38L64 82L70 60H116';
 const bolt = 'M62 12L26 66H54L44 110L94 48H66L80 12Z';
 const strand = (a: number, b: number) => `M${a} 12C${a} 38 ${b} 34 ${b} 60C${b} 86 ${a} 82 ${a} 108`;
-// Loopline's M: two lines from the middle interchange out to the termini, with terminus bars.
+// Loopline's M, drawn the way its train rides: left terminus to the middle interchange, then on to the right terminus; bars at both ends.
 const metroM = (cls: string, a: number, b: number) => `<g class='${cls}' fill='none' stroke-width='12' stroke-linejoin='round'>`
-  + `<path pathLength='100' d='M60 68L24 30V98' style='stroke:var(--lg${a})'/><path pathLength='100' d='M60 68L96 30V98' style='stroke:var(--lg${b})'/>`
+  + `<path pathLength='100' d='M24 98V30L60 68' style='stroke:var(--lg${a})'/><path pathLength='100' d='M60 68L96 30V98' style='stroke:var(--lg${b})'/>`
   + `<path class='bar' d='M12 98H36' style='stroke:var(--lg${a})' stroke-width='7'/><path class='bar' d='M84 98H108' style='stroke:var(--lg${b})' stroke-width='7'/></g>`;
 // Polaris compass rose, 16 winds: [length, half width, first angle, step, count] per ring of arms, small to big.
 const ARMS = [[30, 4.5, 22.5, 45, 8], [40, 6.5, 45, 90, 4], [54, 8, 0, 90, 4]];
@@ -78,28 +78,31 @@ const LOGOS: Record<string, (u: string) => string> = {
       const d = (r * Math.SQRT1_2).toFixed(1), lo = (60 - +d).toFixed(1), hi = (60 + +d).toFixed(1);
       return `<path class='lg-wave' style='animation-delay:${i * .3}s' d='M${hi} ${lo}A${r} ${r} 0 0 1 ${hi} ${hi}M${lo} ${lo}A${r} ${r} 0 0 0 ${lo} ${hi}'/>`;
     }).join('') + `</g><circle cx='60' cy='60' r='9' style='fill:var(--lg2)'/>`,
-  // Loopline Metro: an M drawn as two metro lines meeting at a white interchange; now and then each line's colour
-  // runs out of the interchange to the terminus (the overlay copy with swapped colours, wiped in style.css).
+  // Loopline Metro: an M drawn as two metro lines meeting at a white interchange; now and then a train
+  // rides from one terminus to the other and swaps the colours behind it (the overlay copy, wiped in style.css).
   loopline: () => metroM('', 1, 2) + metroM('lg-wipe', 2, 1)
     + [[24, 30], [96, 30]].map(([x, y]) => `<circle cx='${x}' cy='${y}' r='4.5' style='fill:var(--lg3)'/>`).join('')
     + `<circle cx='60' cy='68' r='9' style='fill:var(--lg3)' stroke='${BG}' stroke-width='3.5'/>`,
-  // Polaris Air Control: a 16-wind compass rose in polar colours, north in aurora; a snowy sheen slides across it.
+  // Polaris Air Control: a compass. A dim 16-wind rose on a dark dial lit from the north, a rim from aurora mint to ice, and a needle that sways.
   polaris: (u) => {
     // Each arm is two faces: [left colour, opacity, right colour, opacity] per ring of arms.
     const faces = [[2, .35, 2, .6], [2, .7, 1, .55], [2, 1, 1, 1]];
     const arms = ARMS.map(([len, w, r0, step, n], i) => Array.from({ length: n }, (_, k) => {
       const [a, oa, b, ob] = faces[i];
-      return `<g transform='rotate(${r0 + step * k} 60 60)'><path d='${kite(len, w, -1)}' style='fill:var(--lg${i === 2 && !k ? 3 : a})' fill-opacity='${oa}'/>`
+      return `<g transform='rotate(${r0 + step * k} 60 60)'><path d='${kite(len, w, -1)}' style='fill:var(--lg${a})' fill-opacity='${oa}'/>`
         + `<path d='${kite(len, w, 1)}' style='fill:var(--lg${b})' fill-opacity='${ob}'/></g>`;
     }).join('')).join('');
-    const clip = ARMS.flatMap(([len, w, r0, step, n]) => Array.from({ length: n }, (_, k) =>
-      `<path transform='rotate(${r0 + step * k} 60 60)' d='M60 ${60 - len}L${60 + w} ${60 - w}L60 60L${60 - w} ${60 - w}Z'/>`)).join('');
-    return `<defs><clipPath id='${u}c'>${clip}</clipPath><linearGradient id='${u}w' x1='0' x2='1'><stop offset='0' style='stop-color:var(--lg1)' stop-opacity='0'/>`
-      + `<stop offset='.5' style='stop-color:var(--lg1)' stop-opacity='.85'/><stop offset='1' style='stop-color:var(--lg1)' stop-opacity='0'/></linearGradient></defs>`
-      + `<circle cx='60' cy='60' r='22' fill='none' style='stroke:var(--lg2)' stroke-width='1.5' opacity='.6'/>`
-      + `<g stroke='${BG}' stroke-width='1.4' stroke-linejoin='round'>${arms}</g>`
-      + `<g clip-path='url(#${u}c)'><g transform='rotate(25 60 60)'><rect class='lg-sheen' x='-50' y='-30' width='26' height='180' fill='url(#${u}w)'/></g></g>`
-      + `<circle cx='60' cy='60' r='3.5' style='fill:var(--lg3)' stroke='${BG}' stroke-width='1.5'/>`;
+    const ticks = Array.from({ length: 8 }, (_, k) => `<path transform='rotate(${22.5 + 45 * k} 60 60)' d='M60 11v4'/>`).join('');
+    const half = (tip: number, c: number) => `<path d='M60 ${tip}L65 60H55Z' style='fill:var(--lg${c})'/><path d='M60 ${tip}L65 60H60Z' fill='#000' opacity='.22' stroke='none'/>`;
+    const dial = (p: number) => `color-mix(in srgb,var(--lg2) ${p}%,${BG})`;
+    return `<defs><radialGradient id='${u}d'><stop offset='0' style='stop-color:${dial(30)}'/><stop offset='1' style='stop-color:${dial(7)}'/></radialGradient>`
+      + `<radialGradient id='${u}n' cx='.5' cy='0' r='.75'><stop offset='0' style='stop-color:var(--lg3)' stop-opacity='.55'/><stop offset='.5' style='stop-color:var(--lg2)' stop-opacity='.25'/>`
+      + `<stop offset='1' style='stop-color:var(--lg2)' stop-opacity='0'/></radialGradient>${lin(u + 'r', [0, 38, 0, 82], '3 4')}</defs>`
+      + `<circle cx='60' cy='60' r='52' fill='url(#${u}d)'/><circle cx='60' cy='60' r='52' fill='url(#${u}n)'/><circle cx='60' cy='60' r='54' fill='none' stroke='url(#${u}r)' stroke-width='4'/>`
+      + `<g style='stroke:var(--lg2)' stroke-width='1.2'>${ticks}</g>`
+      + `<g transform='translate(16.8 16.8) scale(.72)' opacity='.65' stroke='${BG}' stroke-width='1.4' stroke-linejoin='round'>${arms}</g>`
+      + `<g class='lg-needle' stroke='${BG}' stroke-width='1.4' stroke-linejoin='round'>${half(15, 3)}${half(105, 1)}</g>`
+      + `<circle cx='60' cy='60' r='5' style='fill:var(--lg1)' stroke='${BG}' stroke-width='2'/>`;
   },
 };
 

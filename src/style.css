@@ -1076,14 +1076,19 @@ details ol{padding-left:20px;margin:12px 0 0;display:flex;flex-direction:column;
 .lg-ray{transform-box:view-box;transform-origin:60px 44px;opacity:.8;animation:lgray 2.5s ease-in-out infinite alternate}
 @keyframes lgray{from{transform:scale(.8);opacity:.55}to{transform:scale(1);opacity:.95}}.lg-wave{animation:lgwave 2.4s ease-in-out infinite}
 @keyframes lgwave{0%,100%{opacity:.35}40%{opacity:1}}
-/* Loopline: the other line's colour runs out of the middle interchange to both termini, stands, then the first colour follows it out. */
-.lg-wipe path{stroke-dasharray:100 100;animation:lgwipe 10s ease-in-out infinite}
-@keyframes lgwipe{0%,6%{stroke-dashoffset:100}22%,52%{stroke-dashoffset:0}68%,100%{stroke-dashoffset:-100}}
-.lg-wipe .bar{stroke-dasharray:none;opacity:0;animation:lgbar 10s linear infinite}
-@keyframes lgbar{0%,20%{opacity:0}23%,66%{opacity:1}69%,100%{opacity:0}}
-/* Polaris: a snowy sheen slides across the compass rose now and then. */
-.lg-sheen{animation:lgsheen 5s ease-in-out infinite}
-@keyframes lgsheen{0%{transform:translateX(0)}35%,100%{transform:translateX(200px)}}
+/* Loopline: one train from the left terminus up through the interchange and down to the right one, each leg turning into the
+   other line's colour behind it; later it rides back from the right and the first colours return. */
+.lg-wipe path{stroke-dasharray:100 200;animation:lgleft 10s infinite}
+.lg-wipe path:nth-child(2){animation-name:lgright}
+@keyframes lgleft{0%,5%{stroke-dashoffset:101;animation-timing-function:ease-in}17%,67%{stroke-dashoffset:0;animation-timing-function:ease-out}79%,100%{stroke-dashoffset:101}}
+@keyframes lgright{0%,17%{stroke-dashoffset:101;animation-timing-function:ease-out}29%,55%{stroke-dashoffset:0;animation-timing-function:ease-in}67%,100%{stroke-dashoffset:101}}
+.lg-wipe .bar{stroke-dasharray:none;animation:lgbarl 10s infinite}
+.lg-wipe .bar:nth-child(4){animation-name:lgbarr}
+@keyframes lgbarl{0%,4%{opacity:0}6%,78%{opacity:1}80%,100%{opacity:0}}
+@keyframes lgbarr{0%,28%{opacity:0}30%,54%{opacity:1}56%,100%{opacity:0}}
+/* Polaris: the compass needle swings from side to side and settles; it rests a little off north, so the rose's top arm stays visible. */
+.lg-needle{transform-box:view-box;transform-origin:60px 60px;transform:rotate(22deg);animation:lgneedle 7s ease-in-out infinite}
+@keyframes lgneedle{0%,8%,78%,100%{transform:rotate(22deg)}20%{transform:rotate(40deg)}34%{transform:rotate(8deg)}48%{transform:rotate(31deg)}62%{transform:rotate(18deg)}}
 .lg-q{fill:currentColor;font:700 56px var(--mono);text-anchor:middle}
 .fcard.locked{cursor:var(--cur)}
 .fcard.locked .fface{border-style:dashed}
@@ -1127,7 +1132,7 @@ button.chip#editService:hover{border-color:var(--mint)}
 .cnav:hover:not(:disabled){border-color:var(--mint);color:var(--mint)}
 .cnav:disabled{opacity:.3;cursor:var(--cur)}
 .cnav.prev{left:12px}.cnav.next{right:12px}
-@media (prefers-reduced-motion:reduce){.fcard,.finner,.ftilt{transition:none}.lg-flick,.lg-twinkle,.lg-wave,.lg-sway,.lg-ray,.lg-sheen{animation:none}.lg-wipe{display:none}.lg-trace{animation:none;stroke-dasharray:none}}
+@media (prefers-reduced-motion:reduce){.fcard,.finner,.ftilt{transition:none}.lg-flick,.lg-twinkle,.lg-wave,.lg-sway,.lg-ray,.lg-needle{animation:none}.lg-wipe{display:none}.lg-trace{animation:none;stroke-dasharray:none}}
 .cell.burn{color:color-mix(in srgb,var(--pink) 45%,transparent);background:repeating-linear-gradient(-45deg,transparent 0 4px,rgba(255,61,139,.1) 4px 8px)}
 .btag{position:absolute;right:3px;bottom:1px;font-size:9px;font-style:normal;color:var(--pink)}
 .patch{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:6px}
@@ -1197,7 +1202,7 @@ button.chip:hover{border-color:var(--gold)}
 .lg-nyx{--lg1:#a259ff;--lg2:#ff4fd8;--lg3:#4dfcff}
 .lg-argus{--lg1:#ff3d5a;--lg2:#ffb03d}
 .lg-loopline{--lg1:#ff4fa3;--lg2:#4f7bff;--lg3:#ffffff}
-.lg-polaris{--lg1:#eef7ff;--lg2:#4f8fd0;--lg3:#7dffcf}
+.lg-polaris{--lg1:#eef7ff;--lg2:#4f8fd0;--lg3:#7dffcf;--lg4:#52b6ff}
 .fcard.sealed .flogo{--lg1:var(--muted);--lg2:var(--muted);--lg3:var(--muted);--lg4:var(--muted)}
 .wmark{position:absolute;inset:0;display:grid;place-items:center;pointer-events:none;z-index:0}
 .wmark .flogo{width:min(70%,420px);height:auto;aspect-ratio:1;--lg1:var(--ink);--lg2:var(--ink);--lg3:var(--ink);--lg4:var(--ink);opacity:.022;filter:none}
