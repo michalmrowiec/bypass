@@ -188,19 +188,19 @@ export const COMPANIES: Company[] = [{
   // Every target flies alone: no shared codes, a short hop next to a long haul, and a long buffer. From the Radar Room on,
   // a beam sweeps the rows, so the order of the picks matters as much as the cells.
   sections: [
-    { name: 'Departures', quota: 70, matrices: 1, size: { n: 6, lens: [2, 3, 4], links: [0], slack: 0 }, brief: 'Check-in desks and a flight board that still runs the factory password.' },
-    { name: 'Apron', quota: 180, matrices: 2, size: { n: 6, lens: [2, 3, 5], links: [0], slack: 0 }, brief: 'Fuel trucks, loaders and one shared tablet for the whole night crew.' },
-    { name: 'Radar Room', quota: 310, matrices: 3, size: { n: 7, lens: [2, 3, 4], links: [0], slack: 0, mask: ['#.....#', '.......', '.......', '.......', '.......', '.......', '#.....#'] }, brief: 'One round scope in a dark room. The beam never stops, so fly behind it.', ice: ['radar'] },
-    { name: 'En Route', quota: 340, matrices: 2, size: { n: 7, lens: [3, 3, 5], links: [0], slack: 0 }, brief: 'Long-haul sectors over open water, one controller for all of them.', ice: ['radar'] },
-    { name: 'SOC', quota: 480, matrices: 3, size: { n: 7, lens: [2, 3, 3, 4], links: [0, 1], slack: 0 }, brief: 'The tower at night: four flights at once, and the beam on every one of them.', ice: ['radar'] },
+    { name: 'Departures', quota: 75, matrices: 1, size: { n: 6, lens: [2, 3, 4], links: [0], slack: 0 }, brief: 'Check-in desks and a flight board that still runs the factory password.' },
+    { name: 'Apron', quota: 195, matrices: 2, size: { n: 6, lens: [2, 3, 5], links: [0], slack: 0 }, brief: 'Fuel trucks, loaders and one shared tablet for the whole night crew.' },
+    { name: 'Radar Room', quota: 330, matrices: 3, size: { n: 7, lens: [2, 3, 4], links: [0], slack: 0, mask: ['#.....#', '.......', '.......', '.......', '.......', '.......', '#.....#'] }, brief: 'One round scope in a dark room. The beam never stops, so fly behind it.', ice: ['radar'] },
+    { name: 'En Route', quota: 400, matrices: 2, size: { n: 7, lens: [3, 3, 5], links: [0], slack: 0 }, brief: 'Long-haul sectors over open water, one controller for all of them.', ice: ['radar'] },
+    { name: 'SOC', quota: 580, matrices: 3, size: { n: 7, lens: [2, 3, 3, 4], links: [0, 1], slack: 0 }, brief: 'The tower at night: four flights at once, and the beam on every one of them.', ice: ['radar'] },
   ],
   ice: ['firewall', 'throttle', 'blackout', 'encryption', 'honeypot', 'deadcells'],
   patches: ['firewall', 'throttle', 'blackout', 'corruption', 'encryption', 'honeypot', 'deadcells', 'conveyor', 'radar'],
   entries: [standard('transponder', 'Transponder'),
     { id: 'ghostflight', name: 'Ghost flight', traits: ['Ghost daemons only.', 'Quotas ×3.2 per iteration (from iteration 2).'],
       family: 'Ghost', quotaGrowth: 3.2 },
-    { id: 'blackbox', name: 'Black box', traits: ['Start with Rewind.', 'Rewind cannot be sold.', 'Radar in every room but the very first.', 'No Wildcard in the shop.', 'Quotas ×3 per iteration (from iteration 2).'],
-      startItems: ['rewind'], noSell: ['rewind'], always: ['radar'], calmStart: true, banned: ['wildcard1', 'wildcard2'], quotaGrowth: 3 }],
+    { id: 'blackbox', name: 'Black box', traits: ['Start with Rewind.', 'Rewind cannot be sold.', 'Radar in every room but the very first.', 'Every patch between iterations adds 2 ICE rules instead of 1.', 'No Wildcard in the shop.', 'Quotas ×2.6 per iteration (from iteration 2).'],
+      startItems: ['rewind'], noSell: ['rewind'], always: ['radar'], calmStart: true, doublePatch: true, banned: ['wildcard1', 'wildcard2'], quotaGrowth: 2.6 }],
 },...(import.meta.env.DEV ? [LAB] : [])];
 // The first company is always open; breaching one opens the next.
 export const companyOpen = (breached: string[], i: number) => i === 0 || !!COMPANIES[i]?.dev || breached.includes(COMPANIES[i - 1]?.id);
