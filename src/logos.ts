@@ -90,14 +90,14 @@ const LOGOS: Record<string, (u: string) => string> = {
       return `<g transform='rotate(${r0 + step * k} 60 60)'><path d='${kite(len, w, -1)}' style='fill:var(--lg${a})' fill-opacity='${oa}'/>`
         + `<path d='${kite(len, w, 1)}' style='fill:var(--lg${b})' fill-opacity='${ob}'/></g>`;
     }).join('')).join('');
-    const ticks = Array.from({ length: 8 }, (_, k) => `<path transform='rotate(${22.5 + 45 * k} 60 60)' d='M60 11v4'/>`).join('');
+    const ticks = Array.from({ length: 8 }, (_, k) => `<path transform='rotate(${45 * k} 60 60)' d='M60 10.5v${k % 2 ? 3 : 5}' stroke-width='${k % 2 ? 1.2 : 2}' style='stroke:var(--lg${k ? 2 : 1})'/>`).join('');
     const half = (tip: number, c: number) => `<path d='M60 ${tip}L65 60H55Z' style='fill:var(--lg${c})'/><path d='M60 ${tip}L65 60H60Z' fill='#000' opacity='.22' stroke='none'/>`;
     const dial = (p: number) => `color-mix(in srgb,var(--lg2) ${p}%,${BG})`;
     return `<defs><radialGradient id='${u}d'><stop offset='0' style='stop-color:${dial(30)}'/><stop offset='1' style='stop-color:${dial(7)}'/></radialGradient>`
       + `<radialGradient id='${u}n' cx='.5' cy='0' r='.75'><stop offset='0' style='stop-color:var(--lg3)' stop-opacity='.55'/><stop offset='.5' style='stop-color:var(--lg2)' stop-opacity='.25'/>`
       + `<stop offset='1' style='stop-color:var(--lg2)' stop-opacity='0'/></radialGradient>${lin(u + 'r', [0, 38, 0, 82], '3 4')}</defs>`
       + `<circle cx='60' cy='60' r='52' fill='url(#${u}d)'/><circle cx='60' cy='60' r='52' fill='url(#${u}n)'/><circle cx='60' cy='60' r='54' fill='none' stroke='url(#${u}r)' stroke-width='4'/>`
-      + `<g style='stroke:var(--lg2)' stroke-width='1.2'>${ticks}</g>`
+      + ticks
       + `<g transform='translate(16.8 16.8) scale(.72)' opacity='.65' stroke='${BG}' stroke-width='1.4' stroke-linejoin='round'>${arms}</g>`
       + `<g class='lg-needle' stroke='${BG}' stroke-width='1.4' stroke-linejoin='round'>${half(15, 3)}${half(105, 1)}</g>`
       + `<circle cx='60' cy='60' r='5' style='fill:var(--lg1)' stroke='${BG}' stroke-width='2'/>`;
