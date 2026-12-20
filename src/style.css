@@ -1076,16 +1076,11 @@ details ol{padding-left:20px;margin:12px 0 0;display:flex;flex-direction:column;
 .lg-ray{transform-box:view-box;transform-origin:60px 44px;opacity:.8;animation:lgray 2.5s ease-in-out infinite alternate}
 @keyframes lgray{from{transform:scale(.8);opacity:.55}to{transform:scale(1);opacity:.95}}.lg-wave{animation:lgwave 2.4s ease-in-out infinite}
 @keyframes lgwave{0%,100%{opacity:.35}40%{opacity:1}}
-/* Loopline: one train from the left terminus up through the interchange and down to the right one, each leg turning into the
-   other line's colour behind it; later it rides back from the right and the first colours return. */
-.lg-wipe path{stroke-dasharray:100 200;animation:lgleft 10s infinite}
-.lg-wipe path:nth-child(2){animation-name:lgright}
-@keyframes lgleft{0%,5%{stroke-dashoffset:101;animation-timing-function:ease-in}17%,67%{stroke-dashoffset:0;animation-timing-function:ease-out}79%,100%{stroke-dashoffset:101}}
-@keyframes lgright{0%,17%{stroke-dashoffset:101;animation-timing-function:ease-out}29%,55%{stroke-dashoffset:0;animation-timing-function:ease-in}67%,100%{stroke-dashoffset:101}}
-.lg-wipe .bar{stroke-dasharray:none;animation:lgbarl 10s infinite}
-.lg-wipe .bar:nth-child(4){animation-name:lgbarr}
-@keyframes lgbarl{0%,4%{opacity:0}6%,78%{opacity:1}80%,100%{opacity:0}}
-@keyframes lgbarr{0%,28%{opacity:0}30%,54%{opacity:1}56%,100%{opacity:0}}
+/* Loopline: the circle's colour rides in on the through line, then the line's colour goes round the circle; a second ride swaps them back. */
+.lg-wipe{stroke-dasharray:100 200;animation:lgline 10s infinite}
+.lg-wipe.round{animation-name:lground}
+@keyframes lgline{0%,5%{stroke-dashoffset:101;animation-timing-function:ease-in}19%,55%{stroke-dashoffset:0;animation-timing-function:ease-in}69%,100%{stroke-dashoffset:-101}}
+@keyframes lground{0%,19%{stroke-dashoffset:101;animation-timing-function:ease-out}33%,69%{stroke-dashoffset:0;animation-timing-function:ease-out}83%,100%{stroke-dashoffset:-101}}
 /* Polaris: the compass needle swings from side to side and settles; it rests a little off north, so the rose's top arm stays visible. */
 .lg-needle{transform-box:view-box;transform-origin:60px 60px;transform:rotate(22deg);animation:lgneedle 7s ease-in-out infinite}
 @keyframes lgneedle{0%,8%,78%,100%{transform:rotate(22deg)}20%{transform:rotate(40deg)}34%{transform:rotate(8deg)}48%{transform:rotate(31deg)}62%{transform:rotate(18deg)}}

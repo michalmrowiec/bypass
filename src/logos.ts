@@ -9,10 +9,9 @@ const rad = (id: string, [cx, cy, r]: number[], cs: string) =>
 const ecg = 'M4 60H34L40 50L48 74L56 38L64 82L70 60H116';
 const bolt = 'M62 12L26 66H54L44 110L94 48H66L80 12Z';
 const strand = (a: number, b: number) => `M${a} 12C${a} 38 ${b} 34 ${b} 60C${b} 86 ${a} 82 ${a} 108`;
-// Loopline's M, drawn the way its train rides: left terminus to the middle interchange, then on to the right terminus; bars at both ends.
-const metroM = (cls: string, a: number, b: number) => `<g class='${cls}' fill='none' stroke-width='12' stroke-linejoin='round'>`
-  + `<path pathLength='100' d='M24 98V30L60 68' style='stroke:var(--lg${a})'/><path pathLength='100' d='M60 68L96 30V98' style='stroke:var(--lg${b})'/>`
-  + `<path class='bar' d='M12 98H36' style='stroke:var(--lg${a})' stroke-width='7'/><path class='bar' d='M84 98H108' style='stroke:var(--lg${b})' stroke-width='7'/></g>`;
+// Loopline: the circle line starts and ends at the upper interchange; the other line runs through both interchanges.
+const track = (d: string, c: number, cls = '') => `<path class='${cls}' pathLength='100' d='${d}' fill='none' style='stroke:var(--lg${c})' stroke-width='11' stroke-linejoin='round'/>`;
+const circleLine = 'M86.2 35.3A36 36 0 1 1 33.8 84.7A36 36 0 1 1 86.2 35.3', throughLine = 'M4 92H26L94 28H116';
 // Polaris compass rose, 16 winds: [length, half width, first angle, step, count] per ring of arms, small to big.
 const ARMS = [[30, 4.5, 22.5, 45, 8], [40, 6.5, 45, 90, 4], [54, 8, 0, 90, 4]];
 const kite = (len: number, w: number, s: number) => `M60 ${60 - len}L${60 + s * w} ${60 - w}L60 60Z`;
@@ -78,11 +77,10 @@ const LOGOS: Record<string, (u: string) => string> = {
       const d = (r * Math.SQRT1_2).toFixed(1), lo = (60 - +d).toFixed(1), hi = (60 + +d).toFixed(1);
       return `<path class='lg-wave' style='animation-delay:${i * .3}s' d='M${hi} ${lo}A${r} ${r} 0 0 1 ${hi} ${hi}M${lo} ${lo}A${r} ${r} 0 0 0 ${lo} ${hi}'/>`;
     }).join('') + `</g><circle cx='60' cy='60' r='9' style='fill:var(--lg2)'/>`,
-  // Loopline Metro: an M drawn as two metro lines meeting at a white interchange; now and then a train
-  // rides from one terminus to the other and swaps the colours behind it (the overlay copy, wiped in style.css).
-  loopline: () => metroM('', 1, 2) + metroM('lg-wipe', 2, 1)
-    + [[24, 30], [96, 30]].map(([x, y]) => `<circle cx='${x}' cy='${y}' r='4.5' style='fill:var(--lg3)'/>`).join('')
-    + `<circle cx='60' cy='68' r='9' style='fill:var(--lg3)' stroke='${BG}' stroke-width='3.5'/>`,
+  // Loopline Metro: a circle line and a line through it, with two white interchanges; now and then a colour rides down
+  // the through line and round the circle, and the two lines swap (the lg-wipe copies, wiped in style.css).
+  loopline: () => track(circleLine, 1) + track(circleLine, 2, 'lg-wipe round') + track(throughLine, 2) + track(throughLine, 1, 'lg-wipe')
+    + [[86.2, 35.3], [33.8, 84.7]].map(([x, y]) => `<circle cx='${x}' cy='${y}' r='8' style='fill:var(--lg3)' stroke='${BG}' stroke-width='3.5'/>`).join(''),
   // Polaris Air Control: a compass. A dim 16-wind rose on a dark dial lit from the north, a rim from aurora mint to ice, and a needle that sways.
   polaris: (u) => {
     // Each arm is two faces: [left colour, opacity, right colour, opacity] per ring of arms.
