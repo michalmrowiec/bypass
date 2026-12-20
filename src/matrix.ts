@@ -5,8 +5,8 @@ import { BLOCK, type Puzzle } from './generator';
 import { SLEEP_DATA, type TicketSlot, type Token } from './deck';
 import { fire, newSvcState, type Ev, type Service, type SvcState } from './service';
 import {
-  beltRow, beltSrc, bountyFor, bountyHere, burnOf, cutMarks, DATA_BY_LEN, dealRunMatrix, edgesOf, globTarget, isCorner, fitPaint, placeCells, plantRepeat, played, rewardsFor, roomIce, sections, serverCap, sideDoor, trapCell, touches, isPacked, PACKERS,
-  type BountyId, type DaemonId, type IceId, type ItemId, type RewardId, type RunState,
+  beltRow, beltSrc, bountyFor, bountyHere, burnOf, cutMarks, DATA_BY_LEN, dealRunMatrix, edgesOf, globTarget, isCorner, fitPaint, placeCells, plantRepeat, played, radarAt, radarBeam, rewardsFor, roomIce, sections, serverCap, sideDoor, trapCell, touches, isPacked, PACKERS,
+  type BountyId, type DaemonId, type IceId, type ItemId, type Radar, type RewardId, type RunState,
 } from './roguelike';
 
 type Cell = [number, number];
@@ -18,7 +18,7 @@ export const TOOLS: Partial<Record<ItemId, Tool>> = { wildcard2: 'wild', split1:
 // rep: the Repeater cell; rewind: Rewind still unused, back: the lane before the last pick; charge: a ×2 data charge is spent here.
 // undone: the path index Rewind took back (it stays on the path for daemons); kept: the buffer index of the code it kept.
 export interface ItemState {
-  nodes?: Cell[]; cash?: Cell[]; trap?: Cell; worth: number[]; cuts: number[]; wild: boolean; split: boolean; jump: boolean; loop: boolean; mux: boolean; jumps: number[]; tools: boolean;
+  nodes?: Cell[]; cash?: Cell[]; trap?: Cell; radar?: Radar; worth: number[]; cuts: number[]; wild: boolean; split: boolean; jump: boolean; loop: boolean; mux: boolean; jumps: number[]; tools: boolean;
   shift: boolean; shifted?: number; // Bitshift unused before the first pick; the target it rotates
   stay?: number[]; // path indices of ports picked without a jump (Loopback v1.0 back through a port): you stand on the port itself
   bounty?: BountyId; rewards: RewardId[]; rep?: Cell; rewind: boolean; back?: Pick<Run, 'axis' | 'idx' | 'free' | 'half'>; charge?: boolean; undone?: number; kept?: number;
@@ -82,6 +82,9 @@ export function canPick(b: Board, r: number, c: number): boolean {
     default: return isLegal(b.run, r, c, b.puzzle) || doorEdge(b, r, c);
   }
 }
+
+// The row under the Radar beam for the next pick, or `ahead` picks later.
+export const radarRow = (b: Board, ahead = 0) => (b.m.radar && !b.over ? radarAt(b.m.radar, b.run.path.length + ahead) : undefined);
 
 export interface CellView { code: string; alt?: string; hidden: boolean; cls: string[]; tags: ('node' | 'trap' | 'rep' | 'cash' | 'jr' | 'jd' | 'pk' | 'pk2' | 'zip' | 'sleep' | 'keep')[]; burnLeft?: number; paint?: number; pot?: number }
 
@@ -163,7 +166,7 @@ export function dealBoard(seed: number, s: RunState): Board {
   if (cells.wild && puzzle.belt?.row === cells.wild[0]) puzzle.belt.base[cells.wild[1]] = WILD;
   if (has('glob')) globTarget(seed, puzzle.targets);
   const m: ItemState = {
-    ...emptyItems(), nodes: cells.nodes, trap: roomIce(s).includes('honeypot') ? trapCell(seed, puzzle, [cells.wild, ...cells.nodes, ...cells.cash]) : undefined, worth, rep, cash: cells.cash,
+    ...emptyItems(), nodes: cells.nodes, trap: roomIce(s).includes('honeypot') ? trapCell(seed, puzzle, [cells.wild, ...cells.nodes, ...cells.cash]) : undefined, radar: roomIce(s).includes('radar') ? radarBeam(seed, puzzle) : undefined, worth, rep, cash: cells.cash,
     rewind: has('rewind'), cuts: cutMarks(seed, puzzle.targets), wild: has('wildcard2'), split: has('split1') || has('split2'), jump: has('bridge') || has('bridge2'),
     loop: has('loopback1') || has('loopback2'), mux: has('mux'), shift: has('bitshift'), bounty: bountyHere(s) ? bountyFor(seed, s.items) : undefined, rewards: rewardsFor(seed, s.daemons),
   };

@@ -605,7 +605,7 @@ describe('companies', () => {
         expect(canComplete(newRun(), p)).toBe(true);
       }
     }));
-  });
+  }, 30_000);
 
   it('later iterations deal a longest target one code longer, even under Firewall and Corruption', () => {
     COMPANIES.forEach((co, ci) => co.sections.forEach((_, i) => {
@@ -617,7 +617,7 @@ describe('companies', () => {
         expect(canComplete(newRun(), p)).toBe(true);
       }
     }));
-  });
+  }, 30_000);
 });
 
 describe('iterations', () => {

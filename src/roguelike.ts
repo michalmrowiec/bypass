@@ -19,6 +19,7 @@ export const ICE = {
   honeypot: { name: 'Honeypot', text: 'One marked cell off the solution path is a trap; a path through it halves the matrix score' },
   deadcells: { name: 'Dead cells', text: 'A few scattered cells are dead (##); the solution routes around them' },
   conveyor: { name: 'Conveyor', text: 'One row is a belt: after every pick its codes slide one cell right, wrapping around and under used cells' },
+  radar: { name: 'Radar', text: 'A beam covers one row and moves one row down after every pick, then starts again at the top; each pick under it cuts the matrix score by 20%' },
 };
 // Each company keeps the ICE of the one before and adds its own.
 export type IceId = keyof typeof ICE;
@@ -177,6 +178,29 @@ export const COMPANIES: Company[] = [{
       startItems: ['loopback1'], noSell: ['loopback1'], banned: ['mux'], quotaGrowth: 3.2 },
     { id: 'signalroom', name: 'Signal room', traits: ['Root daemons only.', 'Throttle in every room but the very first.', 'Quotas ×3 per iteration (from iteration 2).'],
       family: 'Root', always: ['throttle'], calmStart: true, quotaGrowth: 3 }],
+}, {
+  id: 'polaris',
+  name: 'Polaris Air Control',
+  text: 'Air navigation service. Long-haul flights handed from sector to sector, all night long.',
+  codes: ['N0', 'F7', 'J4', 'V9', 'K3'],
+  rowLabel: (r) => 'A' + (r + 1), // altitude
+  colLabel: (c) => 'G' + String(c + 1).padStart(2, '0'), // gate
+  // Every target flies alone: no shared codes, a short hop next to a long haul, and a long buffer. From the Radar Room on,
+  // a beam sweeps the rows, so the order of the picks matters as much as the cells.
+  sections: [
+    { name: 'Departures', quota: 70, matrices: 1, size: { n: 6, lens: [2, 3, 4], links: [0], slack: 0 }, brief: 'Check-in desks and a flight board that still runs the factory password.' },
+    { name: 'Apron', quota: 180, matrices: 2, size: { n: 6, lens: [2, 3, 5], links: [0], slack: 0 }, brief: 'Fuel trucks, loaders and one shared tablet for the whole night crew.' },
+    { name: 'Radar Room', quota: 310, matrices: 3, size: { n: 7, lens: [2, 3, 4], links: [0], slack: 0, mask: ['#.....#', '.......', '.......', '.......', '.......', '.......', '#.....#'] }, brief: 'One round scope in a dark room. The beam never stops, so fly behind it.', ice: ['radar'] },
+    { name: 'En Route', quota: 340, matrices: 2, size: { n: 7, lens: [3, 3, 5], links: [0], slack: 0 }, brief: 'Long-haul sectors over open water, one controller for all of them.', ice: ['radar'] },
+    { name: 'SOC', quota: 480, matrices: 3, size: { n: 7, lens: [2, 3, 3, 4], links: [0, 1], slack: 0 }, brief: 'The tower at night: four flights at once, and the beam on every one of them.', ice: ['radar'] },
+  ],
+  ice: ['firewall', 'throttle', 'blackout', 'encryption', 'honeypot', 'deadcells'],
+  patches: ['firewall', 'throttle', 'blackout', 'corruption', 'encryption', 'honeypot', 'deadcells', 'conveyor', 'radar'],
+  entries: [standard('transponder', 'Transponder'),
+    { id: 'ghostflight', name: 'Ghost flight', traits: ['Ghost daemons only.', 'Quotas ×3.2 per iteration (from iteration 2).'],
+      family: 'Ghost', quotaGrowth: 3.2 },
+    { id: 'blackbox', name: 'Black box', traits: ['Start with Rewind.', 'Rewind cannot be sold.', 'Radar in every room but the very first.', 'No Wildcard in the shop.', 'Quotas ×3 per iteration (from iteration 2).'],
+      startItems: ['rewind'], noSell: ['rewind'], always: ['radar'], calmStart: true, banned: ['wildcard1', 'wildcard2'], quotaGrowth: 3 }],
 },...(import.meta.env.DEV ? [LAB] : [])];
 // The first company is always open; breaching one opens the next.
 export const companyOpen = (breached: string[], i: number) => i === 0 || !!COMPANIES[i]?.dev || breached.includes(COMPANIES[i - 1]?.id);
@@ -509,6 +533,7 @@ export interface MatrixCtx {
   grid?: string[][]; // for the ICE ## cells, which Solder counts as picked
   stay?: number[]; // port picks that did not jump
   trap?: Cell; // Honeypot cell
+  radar?: Radar;
   cash?: Cell[]; // Exploit cells, +$1 each when picked
   tools?: boolean; // an item tool was used (Bare hands bonus)
   bounty?: BountyId;
@@ -897,6 +922,12 @@ export function scoreMatrix(ctx: MatrixCtx, s: RunState): Score {
   if (trap && ctx.path.some((p) => p[0] === trap[0] && p[1] === trap[1])) {
     sc.mult *= HONEYPOT_MULT;
     sc.ice.push(['honeypot', { mult: HONEYPOT_MULT }]);
+  }
+  const seen = ctx.radar ? ctx.path.filter((p, k) => p[0] === radarAt(ctx.radar!, k)).length : 0;
+  if (seen) {
+    const mult = Math.round(100 * RADAR_MULT ** seen) / 100;
+    sc.mult *= mult;
+    sc.ice.push(['radar', { mult }]);
   }
   if (ctx.charge) { sc.mult *= 2; sc.charge = true; }
   // Modifiers show while the path is built, but nothing scores until a target is uploaded.
@@ -1465,6 +1496,18 @@ export function trapCell(seed: number, p: Puzzle, avoid: (Cell | undefined)[]): 
   const pool = allCells(p)
     .filter((c) => p.grid[c[0]][c[1]] !== BLOCK && !p.path?.some((q) => same(c, q)) && !avoid.some((a) => same(c, a)));
   return pool[Math.floor(r() * pool.length)];
+}
+
+// Radar: the row under the beam at the k-th pick. rows: the rows that have cells.
+export const RADAR_MULT = 0.8; // per pick under the beam
+export interface Radar { rows: number[]; start: number }
+export const radarAt = (x: Radar, k: number) => x.rows[(x.start + k) % x.rows.length];
+// Never starts on the top row, where every path begins; the planted path meets the beam as rarely as the board allows.
+export function radarBeam(seed: number, p: Puzzle): Radar {
+  const rows = p.grid.map((_, i) => i).filter((i) => p.grid[i].some((v) => v !== BLOCK));
+  const starts = shuffled(rows.map((_, i) => i).filter((i) => rows[i] > 0), rng(hashStr(seed + '/radar')));
+  const hits = (start: number) => (p.path ?? []).filter(([r], k) => radarAt({ rows, start }, k) === r).length;
+  return { rows, start: starts.reduce((a, b) => (hits(b) < hits(a) ? b : a)) };
 }
 
 // Dead cells: 2 on a 5×5, 3 on bigger matrices, scattered off the planted path.

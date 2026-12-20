@@ -258,5 +258,5 @@ describe('code', () => {
 // Changed? An older build cannot read these ids: bump SAVE_V and update the hash here.
 it('content ids match SAVE_V', () => {
   const ids = [COMPANIES.map((c) => [c.id, c.entries.map((e) => e.id)]), ...[ICE, DAEMONS, ITEMS, PAYLOADS, BLOCKS].map((o) => Object.keys(o))];
-  expect([SAVE_V, hashStr(JSON.stringify(ids))]).toEqual([2, 1646268420]);
+  expect([SAVE_V, hashStr(JSON.stringify(ids))]).toEqual([3, 3849279171]);
 });

@@ -43,6 +43,7 @@ export const ICE_GIST: Record<string, string> = {
   honeypot: 'one cell is bait. Route through it and the score halves. So, don\'t.',
   deadcells: 'a few dead cells scattered around. Detours.',
   conveyor: 'one row slides right after every pick. Moving target.',
+  radar: 'a beam walks down the rows, one per pick. Stay out of its row and nobody saw a thing.',
 };
 
 const COMMENTS = 3, WOW = 5; // comments per run; a wow may go past the usual cap

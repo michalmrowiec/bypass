@@ -2,9 +2,9 @@
 // Loops run over the content tables, so new entries are covered without editing this file.
 import { describe, expect, it } from 'vitest';
 import { canComplete } from './solver';
-import { applyPick, canPick, dealBoard, isStuck, loopAny, type Board } from './matrix';
+import { applyPick, canPick, dealBoard, isStuck, loopAny, radarRow, type Board } from './matrix';
 import { contains } from './game';
-import { COMPANIES, ICE, ITEMS, newRunState, PAYLOADS, type IceId, type ItemId, type RunState } from './roguelike';
+import { COMPANIES, ICE, ITEMS, newRunState, PAYLOADS, radarAt, scoreMatrix, type IceId, type ItemId, type RunState } from './roguelike';
 
 const SEEDS = Array.from({ length: 20 }, (_, i) => i + 1);
 const boss = (company: number) => COMPANIES[company].sections.length - 1;
@@ -31,6 +31,21 @@ function beltPlanWorks(b: Board): boolean {
 it('texts shown in single-quoted HTML attributes hold no quote or tag', () => {
   for (const x of [...Object.values(ITEMS), ...Object.values(ICE), ...Object.values(PAYLOADS)]) expect(x.text).not.toMatch(/['<>]/);
   for (const c of COMPANIES) for (const e of c.entries) expect([e.name, ...e.traits].join()).not.toMatch(/["<>]/);
+});
+
+it('Radar: the beam starts below the top row, steps one row per pick and spares the planted path on Polaris', () => {
+  const company = COMPANIES.findIndex((c) => c.id === 'polaris'), hits: number[] = [];
+  for (const section of [2, 3, 4]) for (let seed = 1; seed <= 20; seed++) {
+    const s = { ...newRunState(seed, company), section, ice: 'firewall' as IceId }, b = dealBoard(seed, s), x = b.m.radar!, path = b.puzzle.path!;
+    expect(radarAt(x, 0)).toBeGreaterThan(0);
+    expect(radarRow(b, 1)).toBe(x.rows[(x.rows.indexOf(radarAt(x, 0)) + 1) % x.rows.length]);
+    hits.push(path.filter(([r], k) => r === radarAt(x, k)).length);
+  }
+  expect(hits.filter((h) => !h).length / hits.length).toBeGreaterThan(0.6);
+  const s = newRunState(1, company), done = { buf: ['A', 'B'], path: [[0, 0], [2, 0]] as [number, number][], targets: [['A', 'B']], l: 2, n: 5 };
+  const at = (start: number) => scoreMatrix({ ...done, radar: { rows: [0, 1, 2, 3, 4], start } }, s);
+  expect([at(1).ice, at(3).ice]).toEqual([[['radar', { mult: 0.8 }]], []]);
+  expect(at(1).total).toBe(Math.floor(at(3).total * 0.8));
 });
 
 describe('content solvability', () => {

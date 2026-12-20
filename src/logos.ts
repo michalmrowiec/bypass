@@ -83,7 +83,7 @@ const LOGOS: Record<string, (u: string) => string> = {
   loopline: () => metroM('', 1, 2) + metroM('lg-wipe', 2, 1)
     + [[24, 30], [96, 30]].map(([x, y]) => `<circle cx='${x}' cy='${y}' r='4.5' style='fill:var(--lg3)'/>`).join('')
     + `<circle cx='60' cy='68' r='9' style='fill:var(--lg3)' stroke='${BG}' stroke-width='3.5'/>`,
-  // Coming soon. Polaris Air Control: a 16-wind compass rose in polar colours, north in aurora; a snowy sheen slides across it.
+  // Polaris Air Control: a 16-wind compass rose in polar colours, north in aurora; a snowy sheen slides across it.
   polaris: (u) => {
     // Each arm is two faces: [left colour, opacity, right colour, opacity] per ring of arms.
     const faces = [[2, .35, 2, .6], [2, .7, 1, .55], [2, 1, 1, 1]];

@@ -9,6 +9,7 @@ import { hacker, logo } from './logos';
 import { commsHtml, hideSudo, ICE_GIST, say, setSudo, sudoSave, type SudoId } from './sudo';
 import {
   applyPick, canPick, cellView, replayRoute, endService, keepsOpen, svcAtEnd, ctxOf, dealBoard, hasMoves, isStuck, jumpAny, loopAny, playStep, stepOk, toolReady, SCRIPT_TOOLS, rewind, startRun, EMPTY_CTX, emptyItems, isBlackout, isDoorOpen, isEncrypted, TOOLS, type Board, type ItemState, type Step, type Tool,
+  radarRow,
 } from './matrix';
 import { cleanService, compileRules, cpuOf, blocksOf, regName, BLOCKS } from './service';
 import { editorHtml, mountEditor } from './serviceEditor';
@@ -321,9 +322,11 @@ function render() {
   // Conveyor: the belt slides only on the render right after a pick.
   const moved = !!S.puzzle.belt && S.run.path.length > 0 && S.run.path.length !== beltSeen;
   beltSeen = S.run.path.length;
+  // Radar: the beam's row for the next pick (after a script's steps) and the row it moves to.
+  const beam = radarRow(pl?.board ?? bd), beam2 = radarRow(pl?.board ?? bd, 1);
   for (let r = 0; r < n; r++) for (let c = 0; c < cols; c++) {
     if (!live[c] || (mask && !/[^#]/.test(mask[r]))) continue; // masked rows and columns take no space
-    if (c === 0) hx(rowName(r), free ? r === free[0] : axis === 'row' && r === idx, S.puzzle.belt?.row === r ? ' belt' : '');
+    if (c === 0) hx(rowName(r), free ? r === free[0] : axis === 'row' && r === idx, (S.puzzle.belt?.row === r ? ' belt' : '') + (r === beam ? ' radar' : r === beam2 ? ' radar2' : ''));
     if (w && c === w) gap();
     const b = document.createElement('button');
     b.className = 'cell';
@@ -332,6 +335,7 @@ function render() {
     if (v.alt) { b.innerHTML = "<span class='dh'>" + v.code + "</span><span class='dh dalt'>" + v.alt + "</span><i class='dsplit'></i>"; trackHalf(b); }
     else b.textContent = v.hidden ? '??' : v.cls.includes('bare') ? '--' : v.code;
     b.classList.add(...v.cls);
+    if (r === beam && !v.cls.includes('void') && !v.cls.includes('bare')) b.classList.add('radar');
     if (moved && v.cls.includes('belt')) b.classList.add('shift');
     for (const t of v.tags) b.insertAdjacentHTML('beforeend', TAG[t]);
     if (v.paint) b.insertAdjacentHTML('beforeend', "<i class='gtag'>+" + v.paint + '</i>');
@@ -358,7 +362,7 @@ function render() {
       } else b.setAttribute('aria-disabled', 'true');
     } else if (!S.dealing && !offer.length && canPick(bd, r, c)) {
       b.classList.add('ok');
-      b.setAttribute('aria-label', 'Pick ' + (v.hidden ? 'an encrypted code' : v.code + (v.alt ? ' or ' + v.alt : '')) + (v.tags.includes('trap') ? ' (honeypot)' : '') + (v.tags.includes('zip') ? ' (compressed)' : '') + (v.tags.includes('keep') ? ' (keepalive)' : '') + (port ? ' (port ' + portTag(port) + ')' : '') + ' at row ' + (r + 1) + ' column ' + (c + 1));
+      b.setAttribute('aria-label', 'Pick ' + (v.hidden ? 'an encrypted code' : v.code + (v.alt ? ' or ' + v.alt : '')) + (v.tags.includes('trap') ? ' (honeypot)' : '') + (r === beam ? ' (under the radar beam)' : '') + (v.tags.includes('zip') ? ' (compressed)' : '') + (v.tags.includes('keep') ? ' (keepalive)' : '') + (port ? ' (port ' + portTag(port) + ')' : '') + ' at row ' + (r + 1) + ' column ' + (c + 1));
       // An armed Wildcard only places **, so no code to choose.
       b.onclick = v.alt && armed !== 'wild' ? dualClick(b, v.code, v.alt, (alt) => choose(r, c, alt)) : () => choose(r, c);
     } else {
@@ -573,7 +577,7 @@ function render() {
 
 // disconnecting: count the service's Disconnect programs in as well.
 const runCtx = (disconnecting = false): MatrixCtx =>
-  ({ svc: M.svc && svcAtEnd(B(), disconnecting), buf: S.run.buffer, path: S.run.path, targets: S.puzzle.targets, l: S.puzzle.l, n: S.puzzle.grid.length, ports: S.puzzle.ports, tok: S.puzzle.tok, slots: M.slots, mask: S.puzzle.mask, grid: S.puzzle.grid, stay: M.stay, worth: M.worth, nodes: M.nodes, cash: M.cash, trap: M.trap, jumps: M.jumps,
+  ({ svc: M.svc && svcAtEnd(B(), disconnecting), buf: S.run.buffer, path: S.run.path, targets: S.puzzle.targets, l: S.puzzle.l, n: S.puzzle.grid.length, ports: S.puzzle.ports, tok: S.puzzle.tok, slots: M.slots, mask: S.puzzle.mask, grid: S.puzzle.grid, stay: M.stay, worth: M.worth, nodes: M.nodes, cash: M.cash, trap: M.trap, radar: M.radar, jumps: M.jumps,
     par: S.puzzle.path?.length, tools: M.tools, bounty: M.bounty, charge: M.charge, live: !S.over });
 
 // Data shows the live total with the current matrix's score; once the matrix is over it is banked in R.data.
@@ -1617,7 +1621,6 @@ const iceTags = (ids: IceId[], fresh: IceId[] = []) => ids.map((id) => "<i class
 
 // Contract carousel: one 3D card per company (logo front, rooms and ICE on the back). The next locked company shows in full,
 // the slots after it stay classified.
-const FIRM_SLOTS = 5;
 // Entries are numbered in unlock order: "#2 Courier tablet".
 const entryTitle = (co: Company, e: Entry) => '#' + (co.entries.indexOf(e) + 1) + ' ' + e.name;
 const runName = () => (R.mode ? 'Rootkit · ' : '') + COMPANIES[R.company].name + ' · ' + entryTitle(COMPANIES[R.company], entryOf(R));
@@ -1688,11 +1691,6 @@ const firmCard = (co: Company | undefined, i: number) => {
   return "<div class='fcard" + (!co ? ' locked' : isOpen(i) ? '' : ' sealed') + "' role='button' tabindex='0' aria-label='" + (co ? co.name : 'Locked contract') + "'><div class='ftilt'><div class='finner'>"
     + front + back + '</div></div></div>';
 };
-// The next contract in the works: a teaser card after the last company, never playable; classified until that company opens.
-const SOON = { id: 'polaris', name: 'Polaris Air Control', text: 'Air navigation service. Long-haul flights handed from sector to sector, all night long.' };
-const soonCard = () => "<div class='fcard locked soon' role='button' tabindex='0' aria-label='" + SOON.name + ", coming soon'><div class='ftilt'><div class='finner'><div class='fface front'>"
-  + logo(SOON.id) + '<b>' + SOON.name + '</b><p>' + SOON.text + "</p><span class='fsoon'>coming soon</span></div></div></div></div>";
-
 // Contract map of a breached company: every iteration's rooms with grown quotas; patches are rolled per run, so only their rule shows.
 const patchNote = (l: number) => (!PATCH_COVER[l] ? 'no patches yet' : 'patches add ICE to ' + (PATCH_COVER[l] >= 1 ? 'every room' : '~' + PATCH_COVER[l] * 100 + '% of rooms')
   + (PATCH_DOUBLE[l] ? ', a second rule to ~1/' + Math.round(1 / PATCH_DOUBLE[l]) : ''));
@@ -1712,7 +1710,7 @@ function showMap(co: Company, seed: number, back: Mode) {
 const roomSize = (z: Size) => rowsOf(z) + '×' + colsOf(z) + (z.ports ? (z.solo ? ' ⇄' : ' ⇄ ' + z.n + '×' + z.n) : '');
 
 let runMode: 'rootkit' | undefined; // the mode picked for the next run
-// Every run starts with a choice of mode; Rootkit shows as locked until all five companies are breached.
+// Every run starts with a choice of mode; Rootkit shows as locked until the first five companies are breached.
 function pickMode(seed: number, back: Mode) {
   runMode = undefined;
   R = newRunState(seed);
@@ -1722,7 +1720,7 @@ function pickMode(seed: number, back: Mode) {
   showResult(true, "<h2>Choose a mode</h2><div class='runModes'>"
     + "<button class='mode' id='modeContract'><b>Contract</b><span>Breach companies room by room with your own code deck: tickets from the shop upgrade, clone or shred its codes. Each company opens the next, each win opens a harder entry.</span></button>"
     + (n === all ? "<button class='mode' id='modeRootkit'><b>" + POLY_ICO + "Rootkit</b><span>The same companies, with your own server in the rack. Build a service from blocks and it runs on every matrix.</span></button>"
-      : "<div class='mode locked' tabindex='0' role='group' aria-label='Rootkit, locked: " + n + ' of ' + all + " companies breached'><b>" + POLY_ICO + "rootkit.pkg</b><span>Locked. Breach all five companies to install the second mode: your own server, running programs you build from blocks.</span><span class='inst'><i>" + '■'.repeat(n) + '</i>' + '□'.repeat(all - n)
+      : "<div class='mode locked' tabindex='0' role='group' aria-label='Rootkit, locked: " + n + ' of ' + all + " companies breached'><b>" + POLY_ICO + "rootkit.pkg</b><span>Locked. Breach the first five companies to install the second mode: your own server, running programs you build from blocks.</span><span class='inst'><i>" + '■'.repeat(n) + '</i>' + '□'.repeat(all - n)
         + ' ' + Math.round((n / all) * 100) + '% · ' + n + '/' + all + " payloads</span><span class='meta'>" + ROOTKIT_NEEDS.map((id) => (got.includes(id) ? "<em class='ok'>✓ " + id + '</em>' : id === next ? id : '???')).join(' · ') + '</span></div>'
         // shortcut: open to everyone while the mode is being tested, remove this tile before the release
         + "<button class='mode' id='modeRootkit'><b>" + POLY_ICO + "Rootkit · test</b><span>Open early for testing, with every company unlocked. Needs no breaches and unlocks nothing.</span></button>")
@@ -1763,15 +1761,12 @@ function showService() {
 function showCompanies(seed: number, back: Mode) {
   R = newRunState(seed);
   dealMatrix();
-  const n = Math.max(FIRM_SLOTS, COMPANIES.length + 1);
-  // Card positions: the real companies, the coming-soon card (-1), then dev companies (always last in COMPANIES) and empty slots.
-  const real = COMPANIES.filter((c) => !c.dev).length;
-  const order = Array.from({ length: n }, (_, p) => (p < real ? p : p === real ? -1 : p - 1));
-  let at = Math.max(0, order.indexOf(firmAt));
+  const n = COMPANIES.length;
+  let at = firmAt;
   // Only the next company past the open ones is revealed.
   const shown = (i: number) => (i <= COMPANIES.findIndex((_, j) => !isOpen(j)) || isOpen(i) ? COMPANIES[i] : undefined);
   showResult(true, "<h2>Choose a target</h2><p class='meta'>" + (runMode ? 'rootkit · ' : '') + "one company per run · click a card for its rooms and ICE</p><div class='carousel'>"
-    + order.map((c) => (c >= 0 ? firmCard(shown(c), c) : isOpen(real - 1) ? soonCard() : firmCard(undefined, real))).join('')
+    + COMPANIES.map((_, c) => firmCard(shown(c), c)).join('')
     + "<button class='cnav prev' id='cPrev' aria-label='Previous company'>‹</button><button class='cnav next' id='cNext' aria-label='Next company'>›</button></div>"
     + "<div class='row'>" + (import.meta.env.DEV ? "<button class='btn devbtn' id='devUnlock'>dev · " + (breached(runMode).length ? 'lock all' : 'unlock all') + '</button>' : '')
     + "<button class='btn' id='briefing'><span class='ibadge' aria-hidden='true'>i</span>Briefing</button><button class='btn' id='closeFirms'>‹ Modes</button><button class='btn go' id='startFirm'>Start contract ›</button></div>");
@@ -1800,7 +1795,7 @@ function showCompanies(seed: number, back: Mode) {
     start.disabled = !COMPANIES[firmAt] || !isOpen(firmAt);
     start.textContent = start.disabled ? 'Locked' : 'Choose ' + COMPANIES[firmAt].name + ' ›';
   };
-  const go = (i: number) => { at = Math.max(0, Math.min(n - 1, i)); firmAt = order[at]; place(); };
+  const go = (i: number) => { at = Math.max(0, Math.min(n - 1, i)); firmAt = at; place(); };
   // Drag or swipe sideways to turn the carousel; a drag never counts as a click.
   const car = $('modalBox').querySelector<HTMLElement>('.carousel')!;
   let dragX: number | null = null, dragged = false;
@@ -1828,14 +1823,14 @@ function showCompanies(seed: number, back: Mode) {
   };
   const press = (c: HTMLElement, i: number, e?: MouseEvent) => {
     if (dragged) dragged = false;
-    else if (i === at && e && overMap(c, e)) showMap(COMPANIES[order[i]], seed, back);
+    else if (i === at && e && overMap(c, e)) showMap(COMPANIES[i], seed, back);
     else if (i !== at) go(i);
     else if (!c.classList.contains('locked')) c.classList.toggle('flip');
   };
   cards.forEach((c, i) => {
     c.onclick = (e) => press(c, i, e);
     const map = c.querySelector<HTMLElement>('.fmap');
-    if (map) map.onclick = (e) => { e.stopPropagation(); showMap(COMPANIES[order[i]], seed, back); };
+    if (map) map.onclick = (e) => { e.stopPropagation(); showMap(COMPANIES[i], seed, back); };
     c.onkeydown = (e) => { if (e.target === c && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); press(c, i); } };
     const t = c.querySelector<HTMLElement>('.ftilt')!;
     c.onpointermove = (e) => {

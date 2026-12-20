@@ -30,7 +30,7 @@
 
 ## 4. Firmy
 Każda firma ma własne kody, logo, etykiety wierszy i kolumn oraz motyw w tle.
-- Kody firm: Kestrel `4B 7F C9 1D E5`, Meridian `00 LL 77 H3 5K` (charakter: podwójne), Ashgrove `3s r7 m2 A4 Xk` (charakter: małe litery), Argus `E1 T3 4G 7F B2`, Loopline `M1 C4 R8 X2 U5`. Zasady: różne sylwetki, cyfra może być pierwsza; firma bez charakteru ma najwyżej 1 kod z powtórzonym znakiem; nigdy ta sama litera mała i wielka na jednej planszy.
+- Kody firm: Kestrel `4B 7F C9 1D E5`, Meridian `00 LL 77 H3 5K` (charakter: podwójne), Ashgrove `3s r7 m2 A4 Xk` (charakter: małe litery), Argus `E1 T3 4G 7F B2`, Loopline `M1 C4 R8 X2 U5`, Polaris `N0 F7 J4 V9 K3`. Zasady: różne sylwetki, cyfra może być pierwsza; firma bez charakteru ma najwyżej 1 kod z powtórzonym znakiem; nigdy ta sama litera mała i wielka na jednej planszy.
 
 | firma | pokoje (rozmiar, macierze, próg it1) | ICE bossa | łatki |
 |---|---|---|---|
@@ -39,8 +39,9 @@ Każda firma ma własne kody, logo, etykiety wierszy i kolumn oraz motyw w tle.
 | **Ashgrove & Pike** (kancelaria) | wszystko 5×5: Lobby 1·35 · Mailroom 1·45 · Paralegals 1·55 · Partners 2·155 · **Archive 2·180 (porty)** · SOC 2·240 | + Honeypot, Dead cells | + Honeypot, Dead cells |
 | **Argus Telecom** (telekom) | 4–5 krótkich targetów (2–3 kody): Call Center 6×6·2·90 (para portów w jednej matrycy) · **Switching 5×5⇄5×5·2·115 (porty)** · Backbone 6×6·3·300 · SOC 6×6·3·380. **Throttle w każdym pokoju**, Conveyor w Backbone i SOC | poprzednie bez Throttle | + Conveyor |
 | **Loopline Metro** (metro) | 2 długie targety (4–5 kodów): Platform 8×4·1·80 · Circle Line 6×6·2·170 (para portów) · Tunnels L·2·220 (para portów) · Interchange 8×4·2·300 (2 pary portów) · SOC 8×4·2·420 (2 komórki Dual) | pula Ashgrove | pula Argusa + Throttle |
+| **Polaris Air Control** (kontrola lotów) | 3–4 osobne targety bez wspólnych kodów, krótki obok długiego, długi bufor: Departures 6×6·1·70 · Apron 6×6·2·180 · Radar Room 7×7 bez rogów·3·310 · En Route 7×7·2·340 · SOC 7×7·3·480. **Radar** w trzech ostatnich pokojach | pula Loopline | + Radar |
 
-**Nowe rodzaje plansz wchodzą stopniowo:** najpierw jeden pokój w firmie, w następnej kilka, a dany rodzaj może dominować w jakiejś firmie. Porty i Dual są tylko z talii (bileciki), pokoje różnią się kształtem. Ostatnia karta w karuzeli przed Lab to zapowiedź **Polaris Air Control** („coming soon”). Firma testowa **Lab** (tylko dev server): pokój **Dual** i plansze z portami. **Dual cell** (`Size.dual`, `Puzzle.alt`): 1–N losowych komórek ma drugi kod (cienka szara przekątna; połówka pod kursorem miętowa, druga przygaszona); myszką klikasz połówkę, dotykiem i klawiaturą wybierasz z małego menu. Solver sprawdza oba kody; na ## i ** drugi kod znika. Lab ma też: 3 pary portów, **parę portów w jednej matrycy** (`Size.solo`), plansze 4×4 i 7×7 oraz **kształty** (`Size.mask`, `#` = brak komórki: L i krzyż; puste pola są niewidoczne, `Puzzle.mask`; pola `##` z ICE na takich planszach są widoczne normalnie). Pary portów nazywają się losowo z puli prawdziwych portów (`PORT_NAMES` w `ui.ts`, seed z położenia portów).
+**Nowe rodzaje plansz wchodzą stopniowo:** najpierw jeden pokój w firmie, w następnej kilka, a dany rodzaj może dominować w jakiejś firmie. Porty i Dual są tylko z talii (bileciki), pokoje różnią się kształtem. Firma testowa **Lab** (tylko dev server): pokój **Dual** i plansze z portami. **Dual cell** (`Size.dual`, `Puzzle.alt`): 1–N losowych komórek ma drugi kod (cienka szara przekątna; połówka pod kursorem miętowa, druga przygaszona); myszką klikasz połówkę, dotykiem i klawiaturą wybierasz z małego menu. Solver sprawdza oba kody; na ## i ** drugi kod znika. Lab ma też: 3 pary portów, **parę portów w jednej matrycy** (`Size.solo`), plansze 4×4 i 7×7 oraz **kształty** (`Size.mask`, `#` = brak komórki: L i krzyż; puste pola są niewidoczne, `Puzzle.mask`; pola `##` z ICE na takich planszach są widoczne normalnie). Pary portów nazywają się losowo z puli prawdziwych portów (`PORT_NAMES` w `ui.ts`, seed z położenia portów).
 
 Każda firma ma ICE poprzedniej i dokłada własne. ICE może też być stałe dla firmy (`always`, w każdym pokoju) albo przypisane do pokoju (`Section.ice`).
 
@@ -54,6 +55,7 @@ Przy starcie runu wybierasz wejście firmy (kafelki pod kartą w karuzeli). Każ
 | Ashgrove | Client portal | Partner's phone: start z Burner SIM (nie do sprzedania); Dead cells w każdym pokoju; quoty ×3,0 | Paper trail: ICE bossa wybierasz na starcie; każda łatka dokłada drugą regułę; quoty ×2,6 |
 | Argus | Shared login | Signal flaw: wszystkie payloady od Lv2; tylko rodzina Runner; quoty ×3,4 | Fibre tap: start z Linker v1 (cała linia nie do sprzedania); brak Wildcard w sklepie; półka 3; quoty ×3,0 |
 | Loopline | Turnstile | Loop ticket: start z Loopback v1 (nie do sprzedania); brak Mux w sklepie; quoty ×3,2 | Signal room: tylko rodzina Root; Throttle w każdym pokoju oprócz pierwszego pokoju 1. iteracji; quoty ×3,0 |
+| Polaris | Transponder | Ghost flight: tylko rodzina Ghost; quoty ×3,2 | Black box: start z Rewind (nie do sprzedania); Radar w każdym pokoju oprócz pierwszego pokoju 1. iteracji; brak Wildcard w sklepie; quoty ×3,0 |
 
 Domyślne wejście = gra jak wcześniej, ale puste sloty płacą tylko przez Credit chip w trybie `idle`.
 
@@ -70,6 +72,7 @@ Dwie macierze n×n obok siebie (A po lewej, B po prawej). Linia ruchu zostaje w 
 - **Encryption:** kody `??` poza liniami, w których już wybierałeś (wiersz startowy + wiersz i kolumna każdego wyboru).
 - **Honeypot:** pułapka poza trasą, ×0,5 wyniku.
 - **Dead cells:** 2–3 martwe pola `##`.
+- **Radar:** promień obejmuje jeden wiersz i po każdym wyborze schodzi o wiersz niżej, a potem wraca na górę. Każdy wybór pod promieniem to ×0,8 do wyniku matrycy (`RADAR_MULT`). Nigdy nie startuje w górnym wierszu, a start jest tak dobrany, żeby gotowa trasa trafiała pod niego jak najrzadziej (`radarBeam`). Wiersz promienia jest różowy z jasną dolną krawędzią i ◉ przy etykiecie, następny ma przy etykiecie ↓; w trybie script promień stoi tam, gdzie będzie po zaplanowanych krokach.
 - **Conveyor:** jeden wiersz (nigdy górny) to taśma: różowe strzałki biegną wzdłuż górnej i dolnej krawędzi komórek, a etykieta wiersza jest różowa ze znacznikiem `»`. Zużyte komórki taśmy pokazują wyszarzony kod, który akurat pod nimi stoi. Po każdym wyborze jego kody przesuwają się o 1 w prawo, z zawinięciem, także pod zużytymi komórkami; pola `##` stoją. Zaplanowane rozwiązanie uwzględnia przesunięcia. Skrót: przy taśmie wykrywanie „no target left” jest wyłączone.
 
 Wszystkie ICE mogą się sumować. Timeout odrzuciliśmy, bo czas zostaje dla Hot breach.
