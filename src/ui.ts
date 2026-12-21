@@ -1317,13 +1317,16 @@ const serverBtn = () => {
   return id ? "<button class='btn go slotbtn' id='buyServer' data-tip='" + ITEMS[id].text + (full ? ' · needs a free rack slot' : '') + "'" + (full || R.credits < ITEMS[id].price ? ' disabled' : '') + '>' + SERVER_ICO + 'Server v' + parseInt(verOf(id)) + ' · ' + money(ITEMS[id].price) + '</button>' : '';
 };
 const owned = (shop = false) => {
-  const mod = (id: ItemId) => { if (isServer(id)) return serverChip(id, shop); const sale = shop && canSell(R, id); return '<' + (sale ? "button data-sell='" + id + "'" : 'span') + " class='chip mod" + (id === 'ups' && R.upsUsed ? ' drained' : '') + "' data-tip='" + ITEMS[id].text + (shop && !sale ? ' · locked by the entry: cannot be sold' : '') + "'>" + gear(id) + '<b>'
-    + ITEMS[id].name + ' <small>' + [verOf(id) && 'v' + verOf(id), id === 'chip' && (R.miner ?? 'pool')].filter(Boolean).join(' · ') + '</small></b>' + (sale ? "<i class='sell'>sell · " + money(sellFor(R, id)) + '</i></button>' : '</span>'); };
+  const mod = (id: ItemId) => { if (isServer(id)) return serverChip(id, shop); const sale = shop && canSell(R, id); return '<' + (sale ? "button data-sell='" + id + "' aria-label='Sell " + ITEMS[id].name + ' for $' + sellFor(R, id) + "'" : 'span') + " class='chip mod" + (id === 'ups' && R.upsUsed ? ' drained' : '') + "' data-tip='" + ITEMS[id].text + (shop && !sale ? ' · locked by the entry: cannot be sold' : '') + "'>" + gear(id) + '<b>'
+    + ITEMS[id].name + ' <small>' + [verOf(id) && 'v' + verOf(id), id === 'chip' && (R.miner ?? 'pool')].filter(Boolean).join(' · ') + '</small></b>' + (sale ? "<i class='sell'>" + money(sellFor(R, id), '+') + '</i></button>' : '</span>'); };
   return "<div class='owned'><p class='meta'>your daemons · " + R.daemons.length + '/' + daemonSlots(R) + "</p><div class='dlist dfold'>"
     + (R.daemons.map((id, i) => card(id, i, 'div', daemonText(id), dfoot(id))).join('') || "<span class='chip none'>no daemons yet</span>")
-    + "</div><p class='meta'>your rack · " + usedSlots(R) + '/' + R.rack + ' slots' + (R.tickets?.length ? ' · tickets ' + R.tickets.length + '/' + TICKETS_MAX : '') + (shop && R.items.some((id) => canSell(R, id)) ? ' · click a module to sell it' : '') + "</p><div class='chips'>" + (R.items.map(mod).join('') || "<span class='chip none'>no modules yet</span>")
-    + (shop ? serverBtn() : '') + (shop && R.rack < RACK_MAX ? "<button class='btn go slotbtn' id='buySlot'" + (R.credits < slotCost(R) ? ' disabled' : '') + '>' + SLOT_ICO + 'Rack slot +1 · ' + money(slotCost(R)) + '</button>' : '') + '</div></div>';
+    + "</div><p class='meta'>your rack · " + usedSlots(R) + '/' + R.rack + (R.tickets?.length ? ' · tickets ' + R.tickets.length + '/' + TICKETS_MAX : '') + (shop && R.items.some((id) => canSell(R, id)) ? ' · click to sell' : '') + "</p><div class='chips'>" + (R.items.map(mod).join('') || "<span class='chip none'>no modules yet</span>") + '</div></div>';
 };
+// The shop's left column: what you own (narrow screens fold it behind one line), the buttons that grow the rack, and gear that needs you.
+let rigOpen = false;
+const rig = () => "<div class='rig'><button class='btn rigbar' id='rigBar' aria-expanded='" + rigOpen + "'><span><span class='stay'>your rig · </span>" + R.daemons.length + '/' + daemonSlots(R) + ' daemons · ' + usedSlots(R) + '/' + R.rack + ' slots</span></button>'
+  + owned(true) + "<div class='rigbuy'>" + serverBtn() + (R.rack < RACK_MAX ? "<button class='btn go slotbtn' id='buySlot'" + (R.credits < slotCost(R) ? ' disabled' : '') + '>' + SLOT_ICO + "<span><span class='stay'>Rack </span>slot +1 · " + money(slotCost(R)) + '</span></button>' : '') + '</div>' + hotkeyZone() + upsZone() + '</div>';
 
 // Daemon offer: sealed packs to choose from (offerPacks); the picked one opens and its daemons go on offer as before.
 // Glass style opens it in 3D (pack3d.ts, lazily loaded); classic style or no WebGL shows flat pack buttons and the card list.
@@ -1397,18 +1400,21 @@ function showShop(restock = true) {
   const cr = (n: number) => money(n);
   const off = (n: number) => (R.credits < n ? ' disabled' : '');
   const over = cpuOver();
-  // Reroll sits above the shelf, on the right; the rack slot is the last chip of your rack (owned).
-  showResult(true, "<h2>Black market</h2><p class='meta'>"
-    + (R.charges ? "<span class='bnt'>bonus</span> ×2 data charge ×" + R.charges + ' · ' : '') + 'items stay for the whole run</p>' + owned(true)
-    + (forSale(R).length > R.shelf.length ? "<div class='shelfbar'><button class='btn' id='reroll'" + (!rerollCost(R) ? '>' + REROLL_ICO + 'Reroll · free'
-      : R.freeRerolls ? '>' + REROLL_ICO + "<span class='bnt'>bonus</span> Reroll · free ×" + R.freeRerolls : off(rerollCost(R)) + '>' + REROLL_ICO + 'Reroll · ' + cr(rerollCost(R))) + '</button></div>' : '')
-    + "<div class='wares shelf" + (R.zipOpen ? ' mini' : '') + "'>" + R.shelf.map((id) => lockTag(id, ware(id, 'button', cr(ITEMS[id].price) + (shelfFull(id) ? ('ticket' in ITEMS[id] ? ' · stash full' : ' · rack full') : ''),
+  // Your rig on the left, what is on sale on the right, so the whole shop fits one screen. The ticket stands next to
+  // Reroll, which swaps it too. An open patch.zip folds the ticket and the shelf (narrow screens hide them).
+  showResult(true, "<div class='shophead'><h2>Black market</h2><p class='meta'>"
+    + (R.charges ? "<span class='bnt'>bonus</span> ×2 data charge ×" + R.charges : '') + "<span class='stay'>" + (R.charges ? ' · ' : '') + 'items stay for the whole run</span></p></div>'
+    + (over ? "<p class='meta svcOver' id='svcOver'>Your service needs " + cpuOf(R.service!) + '% CPU, the server has ' + serverCap(R.items) + '%. Edit the service or upgrade the server to continue.</p>' : '')
+    + "<div class='shop" + (R.zipOpen ? ' unzip' : '') + "'>" + rig() + "<div class='sale'><div class='shoptop'>" + ticketZone()
+    + (forSale(R).length > R.shelf.length ? "<button class='btn' id='reroll'" + (!rerollCost(R) ? '>' + REROLL_ICO + 'Reroll · free'
+      : R.freeRerolls ? '>' + REROLL_ICO + "<span class='bnt'>bonus</span> Reroll · free ×" + R.freeRerolls : off(rerollCost(R)) + '>' + REROLL_ICO + 'Reroll · ' + cr(rerollCost(R))) + (R.deck && R.ticket ? '<small>items + ticket</small>' : '') + '</button>' : '')
+    + "</div><div class='wares shelf" + (R.zipOpen ? ' mini' : '') + "'>" + R.shelf.map((id) => lockTag(id, ware(id, 'button', cr(ITEMS[id].price) + (shelfFull(id) ? ('ticket' in ITEMS[id] ? ' · stash full' : ' · rack full') : ''),
       (R.credits < ITEMS[id].price || shelfFull(id) ? ' poor' : '') + (id === R.hold ? ' locked' : '')))).join('')
-    + (R.shelf.length ? '' : "<div class='dslot empty'>sold out</div>") + '</div>' + ticketZone() + hotkeyZone() + upsZone() + zipZone() + "<div class='row'>"
+    + (R.shelf.length ? '' : "<div class='dslot empty'>sold out</div>") + '</div>' + zipZone() + "</div></div><div class='row'>"
     + "<span class='meta shopCr'>credits " + money(R.credits) + '</span>'
-    + "<button class='btn' id='viewMatrix'>View matrix</button><button class='btn' id='shopCatalog'>Catalog</button><button class='btn' id='leaveShop'" + (over ? " disabled aria-describedby='svcOver'" : '') + '>Continue ›</button></div>'
-    + (over ? "<p class='meta svcOver' id='svcOver'>Your service needs " + cpuOf(R.service!) + '% CPU, the server has ' + serverCap(R.items) + '%. Edit the service or upgrade the server to continue.</p>' : ''));
+    + "<button class='btn' id='viewMatrix'>View matrix</button><button class='btn' id='shopCatalog'>Catalog</button><button class='btn' id='leaveShop'" + (over ? " disabled aria-describedby='svcOver'" : '') + '>Continue ›</button></div>');
   fold($('modalBox').querySelector('.dfold')!);
+  $('rigBar').onclick = () => { rigOpen = !rigOpen; $('rigBar').setAttribute('aria-expanded', String(rigOpen)); };
   $('shopCatalog').onclick = () => showCatalog(() => showShop(false));
   $('viewMatrix').onclick = () => peek(true);
   document.getElementById('editService')?.addEventListener('click', () => editService('‹ Back to the shop', () => showShop(false), true));
@@ -1499,23 +1505,23 @@ const zipCard = ([id, n]: [string, number], i: number) => {
 };
 // A Hotkey without a payload asks for one; the choice stays with the upgrade.
 const hotkeyZone = () => !R.hotkey && (R.items.includes('hotkey') || R.items.includes('hotkey2'))
-  ? "<div class='zipzone'><p class='meta zhead'>hotkey · bind a payload, it plays higher while installed</p><div class='row'>"
+  ? "<div class='zipzone'><p class='meta zhead'>hotkey · bind a payload to play it higher</p><div class='row'>"
     + (Object.keys(PAYLOADS) as PayloadId[]).map((id) => "<button class='btn' data-hotkey='" + id + "'>" + payName(id, payLevel(R, id)) + '</button>').join('') + '</div></div>'
   : '';
-// The ticket on sale: its own place under the shelf, one per visit.
+// The ticket on sale: its own place above the shelf, next to Reroll, one per visit.
 const ticketZone = () => {
   if (!R.deck || !R.ticket) return '';
   const it = ITEMS[R.ticket], held = R.tickets?.length ?? 0, full = held >= TICKETS_MAX;
-  return "<div class='upszone tkzone hw'>" + gear(R.ticket) + '<p><b>' + it.name + '</b> <small>ticket · stash ' + held + '/' + TICKETS_MAX + '</small><br>' + rich(it.text)
-    + "</p><button class='btn' id='buyTicket'" + (full || R.credits < it.price ? ' disabled' : '') + '>' + (full ? 'Stash full' : 'Buy ticket · ' + money(it.price)) + '</button></div>';
+  return "<div class='upszone tkzone hw'>" + gear(R.ticket) + '<p><b>' + it.name + "</b> <small><span class='stay'>ticket · </span>stash " + held + '/' + TICKETS_MAX + "</small><span class='tktext'>" + rich(it.text)
+    + "</span></p><button class='btn' id='buyTicket'" + (full || R.credits < it.price ? ' disabled' : '') + '>' + (full ? 'Stash full' : 'Buy ticket · ' + money(it.price)) + '</button></div>';
 };
 // A spent UPS battery can be replaced in the shop.
 const upsZone = () => R.items.includes('ups') && R.upsUsed
-  ? "<div class='upszone'><span class='drained'>" + gear('ups') + "</span><p><b>UPS</b> <small>battery spent · streaks unprotected</small></p><button class='btn' id='upsBattery'" + (R.credits < UPS_BATTERY ? ' disabled' : '') + '>Replace battery · ' + money(UPS_BATTERY) + '</button></div>'
+  ? "<div class='upszone'><span class='drained'>" + gear('ups') + "</span><p><b>UPS</b> <small>battery spent · streaks unprotected</small></p><button class='btn' id='upsBattery'" + (R.credits < UPS_BATTERY ? ' disabled' : '') + '>Replace · ' + money(UPS_BATTERY) + '</button></div>'
   : '';
 // The 3D zone renders as a skeleton at its mounted size, so the dialog eases to the right height.
 function zipZone() {
-  const head = "<p class='meta zhead'>patch.zip · 1 per shop · raises one payload for the rest of the run</p>";
+  const head = "<p class='meta zhead'>patch.zip · 1 per shop · raises one payload<span class='stay'> for the rest of the run</span></p>";
   if (R.zipOpen) return "<div class='zipzone" + (use3d() ? " z3try'" : "'") + " id='zipZone'>" + head + (use3d() ? "<div class='z3' id='zip3d'><div class='z3stage'></div><p class='meta z3log'></p></div>" : '') + "<div class='zstage'>" + ZIP_SVG.replace("class='zip'", "class='zip open'")
     + "<p class='meta' id='zipNote'>" + R.zipOpen.length + ' payload patches · keep one</p></div><div class="zpicks">'
     + R.zipOpen.map(zipCard).join('') + '</div></div>';

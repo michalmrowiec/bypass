@@ -468,9 +468,9 @@ button.ware{cursor:var(--hit)}
 .ware p{margin:0;max-width:190px;min-height:3em;font-size:11px;color:var(--muted)}
 .ware .price{border:1px solid var(--mint-dim);padding:0 8px;font-size:12px;color:var(--mint)}
 /* Shop shelf: four smaller wares in one row on a wider modal, 2×2 when narrow. */
-.modal:has(.shelf){width:min(720px,100%)}
-.shelf{grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:12px}
-.shelf .ware .stage{width:140px;height:88px}
+.modal:has(.shelf){width:min(1080px,100%)}
+.shelf{grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:12px;margin:0}
+.shelf .ware .stage{width:min(140px,100%);height:74px}
 .shelf .gear{width:124px;height:70px}
 .shelf .ware p{max-width:160px}
 .shelf .ware .price{margin-top:auto}
@@ -483,9 +483,54 @@ button.ware{cursor:var(--hit)}
 @media (pointer:coarse){.ware .lock{width:36px;height:36px;top:0;right:0}.ware .lock svg{width:20px;height:20px}.ware .lock::before{inset:-10px}}
 .ware.locked .stage{outline:1px dashed var(--mint-dim);outline-offset:-2px}
 .ware.poor{opacity:.42;cursor:not-allowed}
-/* Shop: reroll above the shelf on the right; the rack slot button ends your rack, filled mint when affordable. */
-.shelfbar{display:flex;justify-content:flex-end;margin:4px 0 -2px}
-.shelfbar .btn{display:inline-flex;align-items:center;gap:6px}
+/* Shop on one screen: your rig on the left, the sale on the right; the ticket and Reroll share the row above the shelf. */
+.shophead{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 16px;padding-right:44px}
+#svcOver{margin:0 0 8px;text-align:left}
+.shop{display:grid;grid-template-columns:minmax(280px,1fr) minmax(0,2fr);gap:0 16px;align-items:start}
+.rig{display:flex;flex-direction:column;gap:8px;align-self:stretch;padding-right:16px;border-right:1px dashed var(--line)}
+.rigbar{display:none}
+.rig .owned{padding:0;border:0}
+.rig .owned>.meta{font-size:11px}
+.rig .chips{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}
+.rig .chip.mod{gap:5px;padding:1px 6px 1px 2px;font-size:11px;text-align:left}
+.rig .chip.mod b{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rig .chip.mod .gear{flex:none;width:28px;height:18px}
+.rig .chip .sell{margin:0}
+.rig #editService{grid-column:1/-1}
+.rig #editService b{white-space:normal}
+/* No matrix is in play here, so a folded daemon gives its state's place to the name. */
+.rig .dslot:has(+ .dslot:not(.empty)):not(.open) .dcard :is(i,wbr){display:none}
+.rigbuy{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:5px}
+.rigbuy:has(#buyServer) .stay{display:none}
+.rig>:is(.zipzone,.upszone){margin:0;padding:6px 8px;gap:8px}
+.rig>.zipzone .zhead{margin-bottom:4px;font-size:11px}
+.rig>.zipzone .row{justify-content:flex-start;gap:4px}
+.rig>.zipzone .btn{padding:3px 6px;font-size:11px}
+.rig>.zipzone .fext{display:none}
+.rig>.upszone{font-size:11px}
+.rig>.upszone .gear{width:44px;height:25px}
+/* The rack slot button is filled mint when affordable. */
+.sale{display:flex;flex-direction:column;gap:10px;min-width:0}
+.sale>.zipzone{margin:0}
+.shoptop{display:flex;justify-content:flex-end;gap:10px}
+.shoptop .tkzone{flex:1;margin:0;padding:5px 12px}
+.shoptop .tkzone .gear{width:70px}
+.shoptop .tkzone p{font-size:11px;line-height:1.35}
+.tktext{display:block}
+#reroll{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;align-content:center;gap:2px 6px}
+.shoptop .tkzone+#reroll{max-width:150px}
+#reroll small{flex-basis:100%;font-size:10px;font-weight:400;color:var(--muted)}
+.unzip .tkzone .gear{width:44px;height:25px}
+.unzip :is(.tktext,#reroll small){display:none}
+@media (max-width:900px){
+  .shop{grid-template-columns:minmax(0,1fr);gap:8px}
+  .rig{padding:0;border:0}
+  .rigbar{display:flex;justify-content:space-between;font-size:11px;color:var(--muted)}
+  .rigbar::after{content:'▸';transition:transform .15s}
+  .rigbar[aria-expanded='true']::after{transform:rotate(90deg)}
+  .rigbar[aria-expanded='false']+.owned{display:none}
+  .unzip :is(.shoptop,.shelf,.rigbuy,.rig>.zipzone,.rig>.upszone){display:none}
+}
 .slotbtn,.chip .edit{display:inline-flex;align-items:center;gap:6px}
 :is(.slotbtn,.edit) .rrico{flex:none;width:15px;height:15px}
 .rrico{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
@@ -496,7 +541,33 @@ button.ware{cursor:var(--hit)}
 /* Phones: two wares per row, patch cards stacked. */
 @media (max-width:560px){
   .wares{grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 8px}
-  .ware .stage,.shelf .ware .stage{width:100%;height:76px}
+  .ware .stage{width:100%;height:76px}
+  .shelf .ware .stage{width:100%;height:52px}
+  .shelf .ware .gear{width:84px;height:48px}
+  .shelf.wares{gap:8px}
+  .shelf .ware{gap:2px}
+  .shelf .ware p{min-height:0;font-size:10px;line-height:1.3}
+  .shelf .ware>small:not(:has(.big)){display:none} /* 1U is the rule; only a 2U module says so */
+  .shop .stay,.shophead .stay{display:none}
+  /* The rack buttons share the rig's line. */
+  .rig{flex-flow:row wrap}
+  .rigbar{flex:1}
+  .rigbuy{order:1;display:flex;gap:8px}
+  .rig .owned{order:2;flex:1 0 100%}
+  .rig>:is(.zipzone,.upszone){order:3;flex:1 0 100%}
+  .shop .sale{gap:6px}
+  .shoptop{flex-direction:column;gap:6px}
+  .shoptop .tkzone{flex-wrap:nowrap;padding:5px 8px;gap:8px}
+  .shoptop .tkzone .gear{width:52px}
+  .shoptop .tkzone p{font-size:10px}
+  .shoptop #buyTicket{padding:4px 8px;font-size:11px;white-space:nowrap}
+  .shoptop .tkzone+#reroll{max-width:none}
+  #reroll small{flex-basis:auto}
+  .sale .zipzone{padding:6px 10px}
+  .sale .zipzone .zhead{margin-bottom:4px;font-size:11px}
+  .sale .zipbtn{flex-direction:row}
+  .sale .zstage:has(.zipbtn){flex-wrap:nowrap;gap:10px}
+  .sale .zipbtn+.meta{min-width:0;font-size:10px;line-height:1.3}
   .ware .gear{width:min(124px,100%);height:auto}
   .ware p,.shelf .ware p{max-width:none}
   .dcard .vm{white-space:normal} /* long formulas (deflate) would push the card off screen */
@@ -861,16 +932,16 @@ button.unit{cursor:var(--hit)}
 @keyframes zshake{25%{transform:rotate(-4deg)}75%{transform:rotate(4deg)}}
 .zskip{margin-left:auto}
 /* While patch.zip is open the shelf folds into one strip of small wares (icon, name, price), so the dialog keeps its height. */
-.shelf.mini{grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin:4px 0}
-.shelf.mini .ware{display:grid;grid-template-columns:60px minmax(0,1fr);column-gap:8px;row-gap:2px;align-items:center;justify-items:start;text-align:left}
-.shelf.mini .ware .stage{grid-row:1/3;width:60px;height:40px}
+.shelf.mini{grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px}
+.shelf.mini .ware{display:grid;grid-template-columns:52px minmax(0,1fr);column-gap:6px;row-gap:2px;align-items:center;justify-items:start;text-align:left}
+.shelf.mini .ware .stage{grid-row:1/3;width:52px;height:40px}
 .shelf.mini .ware .stage::after{left:8px;right:8px;bottom:0;height:6px}
-.shelf.mini .ware .gear{width:60px;height:34px}
+.shelf.mini .ware .gear{width:52px;height:30px}
 .shelf.mini .ware:is(:hover,:focus-visible) .gear{transform:translateY(-2px)}
 .shelf.mini .ware>small,.shelf.mini .ware p{display:none}
 .shelf.mini .ware b{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px}
-.shelf.mini .ware b small{display:none}
-.shelf.mini .ware .price{margin:0;font-size:11px}
+.shelf.mini :is(.ware b small,.lock){display:none}
+.shelf.mini .ware .price{margin:0;padding:0 5px;font-size:10px;white-space:nowrap}
 .zpicks{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin-top:8px}
 /* Phones: patches stacked, full width; text on the left, the example on the right. */
 @media (max-width:720px){
@@ -1583,6 +1654,5 @@ button.slot:is(:hover,:focus-visible){background:color-mix(in srgb,var(--cyan) 2
   .modal.result{padding:12px 10px}
   .owned .chips{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px}
   .owned .chips .gear{display:none}
-  .owned .chips>.btn{grid-column:1/-1}
   .unit.bay,.unit.blank{min-height:34px;height:34px}
 }
